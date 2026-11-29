@@ -123,7 +123,12 @@ def test_web_pass_rejects_schema_shrinkage(tmp_path):
     assert "`created_at`" in result["error"]
 
 
-def test_web_pass_rejects_sources_shrinkage(tmp_path):
+def test_web_pass_cannot_shrink_sources(tmp_path):
+    """A web pass may add sources but never remove an existing one.
+
+    Merge mode unions `sources` by `id`, so the destructive outcome is
+    impossible rather than merely rejected.
+    """
     _set_ctx(tmp_path)
     write_concept_doc(
         "tables/users",
@@ -136,8 +141,9 @@ def test_web_pass_rejects_sources_shrinkage(tmp_path):
         _good_frontmatter(sources=_sources("web")),
         _bq_body(["id"]),
     )
-    assert "error" in result
-    assert "had 2 entr" in result["error"]
+    assert "error" not in result, result
+    doc = OKFDocument.parse((tmp_path / "tables" / "users.md").read_text(encoding="utf-8"))
+    assert {s["id"] for s in doc.frontmatter["sources"]} == {"bq", "other", "web"}
 
 
 def test_web_pass_allows_augmentation_with_new_section(tmp_path):
@@ -177,9 +183,13 @@ def test_bq_pass_can_shrink_schema_when_no_web_state(tmp_path):
     assert "error" not in result
 
 
-def test_web_pass_skips_guard_for_non_bigquery_table_types(tmp_path):
+def test_web_pass_preserves_non_table_concepts_too(tmp_path):
+    """The guard is type-agnostic: a Metric/Reference is not exempt.
+
+    Previously this test asserted that a Reference could be silently gutted
+    by a web pass. Curated text is equally valuable in every concept type.
+    """
     _set_ctx(tmp_path)
-    # An existing reference doc with two backtick-quoted things and two sources.
     ref_body = "Prose.\n\n# Definition\nUses `field_a` and `field_b`.\n"
     write_concept_doc(
         "references/foo",
@@ -187,11 +197,22 @@ def test_web_pass_skips_guard_for_non_bigquery_table_types(tmp_path):
         ref_body,
     )
     set_web_state(allowed_hosts=set(), max_pages=1)
-    # Drop both backticked identifiers and shrink sources — guard should not
-    # fire because the existing doc is not type=BigQuery Table.
+
+    # Dropping the `# Definition` heading is a destructive rewrite.
     result = write_concept_doc(
         "references/foo",
         _good_frontmatter(type="Reference", title="Foo", sources=_sources("a")),
-        "Different prose.\n\n# Definition\nNo more identifiers.\n",
+        "Different prose, no headings.\n",
     )
-    assert "error" not in result
+    assert "error" in result
+    assert "Definition" in result["error"]
+
+    # Adding a section, keeping the heading and unioning sources, is allowed.
+    ok = write_concept_doc(
+        "references/foo",
+        _good_frontmatter(type="Reference", title="Foo", sources=_sources("web")),
+        "Prose.\n\n# Definition\nUses `field_a` and `field_b`.\n\n# Sources\nSee page.\n",
+    )
+    assert "error" not in ok, ok
+    doc = OKFDocument.parse((tmp_path / "references" / "foo.md").read_text(encoding="utf-8"))
+    assert {s["id"] for s in doc.frontmatter["sources"]} == {"a", "b", "web"}

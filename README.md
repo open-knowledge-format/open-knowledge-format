@@ -119,10 +119,16 @@ rough first draft is welcome; we'll refine it together in review.
 
 ## Install
 
+OKF's reference agent needs Python 3.11 or later.
+
 ```
-python3.13 -m venv .venv
+python3 -m venv .venv
 .venv/bin/pip install --index-url https://pypi.org/simple/ -e .[dev]
 ```
+
+On Windows, use `py -3 -m venv .venv` and `.venv\Scripts\pip` instead. The
+validator and scanner under `skills/` need only Python 3.9+ and PyYAML, so
+they run without installing the agent at all.
 
 ## Credentials
 

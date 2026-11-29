@@ -73,13 +73,39 @@ class DuplicateKeyError(Exception):
         self.line = line
 
 
-class _Loader(yaml.SafeLoader):
-    """SafeLoader that keeps timestamps as text and refuses duplicate keys.
+# ---- YAML 1.2 core schema ---------------------------------------------------
+#
+# OKF section 4 requires the YAML 1.2 core schema. PyYAML implements 1.1, whose
+# resolvers turn `on`, `yes`, and `010` into a boolean and an octal integer.
+# Those are the 1.1 extras removed here: 1.2 core keeps true/false, decimal
+# (no leading zero), hex, octal-prefixed ints, floats, and null. Timestamps
+# stay strings so a round-trip does not rewrite the author's form.
+#
+# This block is duplicated in skills/okf-consume/scripts/scan.py. The two
+# copies are pinned to one fixture in tests/test_yaml12.py so they cannot drift.
 
-    PyYAML follows YAML 1.1 and turns 2026-06-30T14:00:00Z into a datetime,
-    which hides the form that the author wrote. Section 4 also forbids
-    duplicate keys, which PyYAML would otherwise accept silently.
+_NULL_RE = re.compile(r"^(?:~|null|Null|NULL|)$")
+_BOOL_RE = re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$")
+_INT_RE = re.compile(r"^[-+]?(?:0|[1-9][0-9]*|0o[0-7]+|0x[0-9a-fA-F]+)$")
+_FLOAT_RE = re.compile(
+    r"^(?:[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?"
+    r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$"
+)
+
+
+class _Loader(yaml.SafeLoader):
+    """YAML 1.2 core loader that keeps timestamps as text and refuses duplicate
+    keys. Section 4 forbids duplicate keys, which PyYAML would otherwise
+    accept silently.
     """
+
+    def resolve(self, kind, value, implicit):
+        # `010` is not a 1.2 core int, and PyYAML's float pattern would claim
+        # it; keep it as the string the author wrote.
+        if kind is yaml.ScalarNode and implicit[0]:
+            if isinstance(value, str) and re.fullmatch(r"[-+]?0[0-9]+", value):
+                return "tag:yaml.org,2002:str"
+        return super().resolve(kind, value, implicit)
 
     def construct_mapping(self, node, deep=False):
         seen = set()
@@ -91,10 +117,68 @@ class _Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep=deep)
 
 
-_Loader.yaml_implicit_resolvers = {
-    ch: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:timestamp"]
-    for ch, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
-}
+def _construct_null(loader, node):
+    return None
+
+
+def _construct_bool(loader, node):
+    return loader.construct_scalar(node).lower() == "true"
+
+
+def _construct_int(loader, node):
+    """Build an int, honouring a sign before an octal or hex prefix.
+
+    `_INT_RE` allows `-0o17`, so the sign must be split off before choosing
+    the base; otherwise it falls through to `int("-0o17", 10)` and raises.
+    """
+    text = loader.construct_scalar(node)
+    sign = 1
+    if text[:1] in ("+", "-"):
+        if text[0] == "-":
+            sign = -1
+        text = text[1:]
+    if text.startswith("0o"):
+        return sign * int(text[2:], 8)
+    if text.startswith("0x"):
+        return sign * int(text[2:], 16)
+    return sign * int(text, 10)
+
+
+def _construct_float(loader, node):
+    """Build a float, including the 1.2 core `.inf` and `.nan` forms.
+
+    `float(".inf")` raises, so the special forms are mapped explicitly. The
+    value is lowercased first, so one comparison covers every case variant.
+    """
+    text = loader.construct_scalar(node).lower()
+    if text in ("inf", "+inf", ".inf", "+.inf"):
+        return float("inf")
+    if text in ("-inf", "-.inf"):
+        return float("-inf")
+    if text in ("nan", ".nan"):
+        return float("nan")
+    return float(text)
+
+
+_Loader.yaml_implicit_resolvers = {}
+
+
+def _register(tag, regexp, first):
+    _Loader.yaml_implicit_resolvers.setdefault(first, []).append((tag, regexp))
+
+
+for _c in ("~", "n", "N", ""):
+    _register("tag:yaml.org,2002:null", _NULL_RE, _c)
+for _c in ("t", "T", "f", "F"):
+    _register("tag:yaml.org,2002:bool", _BOOL_RE, _c)
+for _c in tuple("+-.0123456789"):
+    _register("tag:yaml.org,2002:int", _INT_RE, _c)
+    _register("tag:yaml.org,2002:float", _FLOAT_RE, _c)
+
+_Loader.add_constructor("tag:yaml.org,2002:null", _construct_null)
+_Loader.add_constructor("tag:yaml.org,2002:bool", _construct_bool)
+_Loader.add_constructor("tag:yaml.org,2002:int", _construct_int)
+_Loader.add_constructor("tag:yaml.org,2002:float", _construct_float)
 
 
 @dataclass
@@ -367,6 +451,18 @@ class Checker:
             value = meta.get(key)
             if value is not None and not isinstance(value, str):
                 self.warn(path, 1, "W117", f"quote {key}: it parses as {type(value).__name__}, not a string (section 4)")
+        # A boolean or number can hide inside a list, where the top-level check
+        # above cannot see it: `tags: [ok, true]` should be two strings.
+        for key in ("tags", "parameters", "verified", "sources"):
+            value = meta.get(key)
+            items = value if isinstance(value, list) else []
+            for index, item in enumerate(items):
+                if isinstance(item, bool) or isinstance(item, (int, float)):
+                    self.warn(
+                        path, 1, "W117",
+                        f"quote {key}[{index}]: it parses as "
+                        f"{type(item).__name__}, not a string (section 4)",
+                    )
 
     def check_tags(self, path: Path, meta: dict) -> None:
         tags = meta.get("tags")

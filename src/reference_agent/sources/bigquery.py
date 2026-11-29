@@ -73,6 +73,22 @@ class BigQuerySource(Source):
         if self._concepts_cache is not None:
             return self._concepts_cache
 
+        concepts = self._build_concepts()
+        # Two concept ids must never collide: a duplicate would let one write
+        # silently overwrite another. Fail loudly instead.
+        seen: set[tuple[str, ...]] = set()
+        for concept in concepts:
+            if concept.id in seen:
+                raise ValueError(
+                    f"duplicate concept id {concept.id_str!r} from source "
+                    f"{self.name!r}"
+                )
+            seen.add(concept.id)
+
+        self._concepts_cache = concepts
+        return concepts
+
+    def _build_concepts(self) -> list[ConceptRef]:
         concepts: list[ConceptRef] = []
         concepts.append(
             ConceptRef(
@@ -95,6 +111,16 @@ class BigQuerySource(Source):
             else:
                 singletons.append(tbl.table_id)
 
+        # A singleton whose id equals a family prefix (`events_` and
+        # `events_20240101`) would collide with the collapsed family concept.
+        # The singleton wins, and its shards are recorded on the singleton so
+        # none of the table names are lost.
+        singleton_ids = set(singletons)
+        shards_for: dict[str, list[str]] = {}
+        for prefix in list(families):
+            if prefix in singleton_ids:
+                shards_for[prefix] = sorted(families.pop(prefix))
+
         for prefix, shards in sorted(families.items()):
             family_concept_id = ("tables", prefix)
             shards_sorted = sorted(shards)
@@ -115,16 +141,18 @@ class BigQuerySource(Source):
             self._family_index[family_concept_id] = shards_sorted
 
         for table_id in sorted(singletons):
+            hint: dict[str, Any] = {"wildcard": False, "table_id": table_id}
+            if table_id in shards_for:
+                hint["related_shards"] = shards_for[table_id]
             concepts.append(
                 ConceptRef(
                     id=("tables", table_id),
                     type="BigQuery Table",
                     resource=self._table_resource_uri(table_id),
-                    hint={"wildcard": False, "table_id": table_id},
+                    hint=hint,
                 )
             )
 
-        self._concepts_cache = concepts
         return concepts
 
     def _representative_table_id(self, ref: ConceptRef) -> str:

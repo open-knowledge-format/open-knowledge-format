@@ -1,0 +1,13 @@
+# Store every text file with LF, regardless of the platform that commits it.
+# The CI job compares regenerated `index.md` and `viz.html` with `git diff`;
+# without this, a Windows checkout with `core.autocrlf=true` would rewrite the
+# working tree to CRLF and make those gates fail for the wrong reason.
+* text=auto eol=lf
+
+# Keep the vendored bundles byte-for-byte: they are minified and are inlined
+# into the generated HTML, so any line-ending or encoding rewrite changes the
+# output of `generate_visualization`.
+*.min.js -text
+*.png binary
+*.jpg binary
+*.ico binary

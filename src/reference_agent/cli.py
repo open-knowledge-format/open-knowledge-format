@@ -20,11 +20,12 @@ import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
-from reference_agent.agent import DEFAULT_MODEL
 from reference_agent.bundle.paths import parse_concept_id
-from reference_agent.runner import ReferenceRunner
-from reference_agent.sources.bigquery import BigQuerySource
 
+# `agent`, `runner`, and the BigQuery source import the agent framework and
+# the BigQuery client. `visualize` needs neither, so they are imported inside
+# the `enrich` branch to keep the viewer usable in a minimal install.
+DEFAULT_MODEL = "gemini-flash-latest"
 _SOURCES = ("bq",)
 
 
@@ -32,6 +33,8 @@ def _build_source(name: str, args: argparse.Namespace):
     if name == "bq":
         if not args.dataset:
             raise SystemExit("--dataset is required for --source bq")
+        from reference_agent.sources.bigquery import BigQuerySource
+
         return BigQuerySource(
             dataset=args.dataset, billing_project=args.billing_project
         )
@@ -94,8 +97,9 @@ def _parser() -> argparse.ArgumentParser:
         "--concept",
         action="append",
         default=None,
-        help="Enrich only this concept id (e.g. 'tables/events_'). "
-        "Repeatable.",
+        help="Enrich only this concept id (e.g. 'tables/events_'). Repeatable. "
+        "Scopes writes for the whole run, including the web pass: out-of-scope "
+        "concepts cannot be written.",
     )
     enrich.add_argument(
         "--model",
@@ -150,6 +154,12 @@ def _parser() -> argparse.ArgumentParser:
         "Seeds are depth 0; their outbound links are depth 1; etc.",
     )
     enrich.add_argument(
+        "--web-allow-private-hosts",
+        action="store_true",
+        help="Allow seeds that resolve to private, loopback, or link-local "
+        "addresses. Needed when crawling an internal knowledge catalog.",
+    )
+    enrich.add_argument(
         "--no-web",
         action="store_true",
         help="Skip the web pass entirely.",
@@ -200,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "enrich":
+        from reference_agent.runner import ReferenceRunner
+
         source = _build_source(args.source, args)
         seeds = _collect_seeds(args)
         allowed_hosts: set[str] | None = None
@@ -217,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
             web_allowed_path_prefixes=args.web_allowed_path_prefix,
             web_denied_path_substrings=args.web_denied_path_substring,
             web_max_depth=args.web_max_depth,
+            web_allow_private=args.web_allow_private_hosts,
             verbose=args.verbose,
         )
         only = (

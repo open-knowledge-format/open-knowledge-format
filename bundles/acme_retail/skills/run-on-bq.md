@@ -23,7 +23,7 @@ The `executor.resource` field of an `Attested Computation` points here when the 
 
 1. **Load the computation.** Read the `# Computation` fence from the concept body, or the file at `computation:` if the field is set. The result is a SQL string containing `@name`-style bind variables for each declared parameter.
 2. **Bind parameters.** Pass the caller-supplied values as BigQuery [named query parameters](https://cloud.google.com/bigquery/docs/parameterized-queries). Do NOT string-interpolate; the attester will reject a receipt whose `executed_sql` shows literal substitution.
-3. **Submit the job.** Use `jobs.query` (or `jobs.insert` with a `Query` configuration). Set `useLegacySql: false`. Set the job's `labels` to include `okf_concept: <bundle-relative-path>` for auditability.
+3. **Submit the job.** Use `jobs.query` (or `jobs.insert` with a `Query` configuration). Set `useLegacySql: false`. Set the job's `labels` to include `okf_concept: <label>` for auditability, where `<label>` is the bundle-relative path sanitized to BigQuery's label rules: lowercase, every character outside `[a-z0-9_-]` replaced with `_`, and at most 63 characters. For example `computations/revenue-ytd.md` becomes `computations_revenue-ytd_md`.
 4. **Wait for completion.** Poll `jobs.get` until `status.state = 'DONE'`. If `status.errorResult` is present, return the receipt with `result: null` and `error: <errorResult>` so the attester can distinguish "sanctioned SQL that failed at runtime" from "the executor ran the wrong SQL."
 5. **Assemble the receipt.** Return exactly the fields declared in `executor.receipt`. For this skill:
 

@@ -16,7 +16,7 @@ updates more than one concept per fetched page.
 
 - Install the agent (from the repo root):
   ```
-  python3.13 -m venv .venv
+  python3 -m venv .venv
   .venv/bin/pip install --index-url https://pypi.org/simple/ -e .[dev]
   ```
 - BigQuery access:

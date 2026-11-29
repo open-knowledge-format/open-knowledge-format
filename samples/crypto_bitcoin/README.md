@@ -16,7 +16,7 @@ how the agent surfaces cross-table foreign-key relationships in prose.
 
 - Install the agent (from the repo root):
   ```
-  python3.13 -m venv .venv
+  python3 -m venv .venv
   .venv/bin/pip install --index-url https://pypi.org/simple/ -e .[dev]
   ```
 - BigQuery access:

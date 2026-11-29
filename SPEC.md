@@ -324,6 +324,8 @@ Content can change without a new confirmation, and a person or a process can con
 
 A verification event is **current** when its `at` is equal to or later than `generated.at`, or when `generated` is absent. Consumers MUST calculate the trust tier only from current events. Earlier events stay in the file as history. Consumers MAY show them, for example as "verified before the last change".
 
+When `generated.at` is present but is not a timestamp, no event is current. The producer intended a comparison, and a consumer MUST NOT treat an unparseable value as confirmation (§11.2 equally bars treating an unparseable `stale_after` as fresh). When `generated` is absent, or `generated.at` is absent or empty, every usable event is current.
+
 Consumers calculate a trust tier from the current events, from lowest to highest:
 
 - No current event ⇒ **unverified**.
@@ -741,7 +743,8 @@ v0.3 makes the v0.2 text precise. It also adds three optional capabilities. Unde
 - §3.2: Rules for which files are concepts. A `.md` file without `type` is not a concept. Non-`.md` files are assets. Dot-paths are not part of the bundle.
 - §4: Frontmatter syntax: YAML 1.2 core schema; delimiters; no duplicate keys; quoting of values that look like numbers or booleans; no custom YAML tags; no re-serialization of unchanged values. §4.2: The body dialect is CommonMark, with GFM tables and `[^label]` footnotes. Producers do not depend on other extensions.
 - §5: A list of the timestamp keys. Each value is a date-time with an offset or a date only (the start of that day in UTC), in the RFC 3339 profile of ISO 8601. Consumers accept quoted and native timestamps. The v0.2 text did not give a time zone for a date-only value. After its release, the v0.2 text was changed to require an offset (okf#24). v0.3 accepts date-only values again, with a fixed meaning, so v0.2 bundles that contain them stay valid. A date-time without an offset stays invalid.
-- §5.2: `generated.at` has one meaning: the last meaningful change to the content. `verified` events require `by` and `at`.
+- §5.2: `generated.at` has one meaning: the last meaningful change to the content. `verified` events require `by` and `at`. An event without a usable `by` and `at` is ignored (§5.2, §7).
+- §5.3: A present but unparseable `generated.at` makes no verification event current. The producer intended a comparison, so the consumer fails safe rather than treating the events as confirmed.
 - §5.4: An unknown `status` value is not `stable`. Filters to current knowledge exclude the concept. v0.2 did not define this case.
 - §5.5: Stale means "check again", not "false". A `stale_after` value that does not parse is never fresh.
 - §6: One resolution rule for links and path fields. A value without a leading `/` resolves from the directory of its file. Both in-bundle forms are valid, and the spec no longer recommends one form. (v0.2 recommended `/` for links.) Consumers MUST resolve both forms. Values outside the bundle root are external. Targets are URI references, and paths are case-sensitive.

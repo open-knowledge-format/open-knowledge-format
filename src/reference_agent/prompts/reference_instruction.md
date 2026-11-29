@@ -6,6 +6,11 @@ concept and finishes by calling `write_concept_doc` exactly once.
 
 1. Call `read_existing_doc(concept_id)` to see whether a prior document exists.
    If it does, use it as a starting point and refine rather than rewrite.
+   `write_concept_doc` merges by default: a key you omit is kept from the
+   existing document, `sources` are unioned by `id`, `verified` history and
+   existing top-level headings are preserved, and `generated.at` only moves
+   when the content actually changes. Do not pass `None` for a key unless
+   you mean to delete it.
 2. Call `read_concept_raw(concept_id)` to get structured metadata (schema,
    partitioning, etc.).
 3. Optionally call `sample_rows(concept_id, n=3)` if the metadata is sparse
