@@ -23,6 +23,9 @@ import pytest
 
 from reference_agent.viewer.generator import generate_visualization
 
+REPO = Path(__file__).resolve().parent.parent
+SHIPPED_BUNDLES = REPO / "bundles"
+
 
 def _write(path: Path, body: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -98,10 +101,29 @@ def _make_bundle(root: Path) -> None:
 
 
 def _extract_bundle_data(html: str) -> dict:
-    m = re.search(r"window\.BUNDLE\s*=\s*(\{.*?\});", html, re.DOTALL)
-    assert m, "BUNDLE JSON not found in generated HTML"
+    """Parse the inert JSON data island that carries the graph payload.
+
+    PR 1 replaces the `window.BUNDLE = {...}` assignment with
+    `<script id="okf-bundle" type="application/json">...</script>` so that a
+    concept body cannot terminate the surrounding script element.
+    """
+    m = re.search(
+        r'<script id="okf-bundle" type="application/json">(.*?)</script>',
+        html,
+        re.DOTALL,
+    )
+    assert m, "okf-bundle JSON island not found in generated HTML"
     return json.loads(m.group(1))
 
+
+def _extract_bundle_name(html: str) -> str:
+    m = re.search(
+        r'<script id="okf-bundle-name" type="application/json">(.*?)</script>',
+        html,
+        re.DOTALL,
+    )
+    assert m, "okf-bundle-name JSON island not found in generated HTML"
+    return json.loads(m.group(1))
 
 def test_generate_visualization_writes_html(tmp_path: Path):
     bundle = tmp_path / "bundle"
@@ -235,3 +257,138 @@ def test_trust_signals_appear_in_graph_payload(tmp_path: Path):
 def test_raises_when_bundle_missing(tmp_path: Path):
     with pytest.raises(FileNotFoundError):
         generate_visualization(tmp_path / "nope", tmp_path / "viz.html")
+
+
+# ---- PR 1: viewer XSS and self-containment (intent I-5) ---------------------
+
+
+def _generate_one(tmp_path: Path, body: str, *, resource: str = "") -> str:
+    """Generate a one-concept bundle whose body is attacker controlled."""
+    bundle = tmp_path / "bundle"
+    resource_line = f"resource: {resource}\n" if resource else ""
+    _write(
+        bundle / "x.md",
+        f"""
+        ---
+        type: Metric
+        title: X
+        description: d
+        {resource_line}---
+        {body}
+        """,
+    )
+    out = tmp_path / "viz.html"
+    generate_visualization(bundle, out)
+    return out.read_text(encoding="utf-8")
+
+
+def test_body_cannot_break_out_of_script_tag(tmp_path: Path):
+    """A body containing `</script>` must not escape the data island."""
+    payload = "</script><script>alert(1)</script>"
+    html = _generate_one(tmp_path, payload)
+
+    # The raw sequence must never appear: the island is JSON-escaped.
+    assert "</script><script>alert(1)</script>" not in html
+    # And the payload must still round-trip intact, so the viewer shows it.
+    data = _extract_bundle_data(html)
+    assert payload in data["bodies"]["x"].__str__()
+
+
+def test_bundle_name_cannot_break_out_of_script_tag(tmp_path: Path):
+    """`--name` is also attacker controlled and must be escaped."""
+    bundle = tmp_path / "bundle"
+    _write(
+        bundle / "x.md",
+        "---\ntype: Metric\ntitle: X\n---\n\nbody\n",
+    )
+    out = tmp_path / "viz.html"
+    generate_visualization(bundle, out, bundle_name="</script><script>alert(1)</script>")
+    html = out.read_text(encoding="utf-8")
+    assert "</script><script>alert(1)</script>" not in html
+    assert _extract_bundle_name(html) == "</script><script>alert(1)</script>"
+
+
+def test_json_island_is_typed_and_not_executable(tmp_path: Path):
+    """The payload must live in an inert JSON island, not a JS assignment."""
+    html = _generate_one(tmp_path, "body")
+    assert 'type="application/json"' in html
+    assert "window.BUNDLE =" not in html
+    assert "window.BUNDLE=" not in html
+
+
+def test_viewer_has_no_external_script_tags(tmp_path: Path):
+    """README promises a self-contained viewer: no CDN dependencies (I-5)."""
+    bundle = tmp_path / "bundle"
+    _make_bundle(bundle)
+    out = tmp_path / "viz.html"
+    generate_visualization(bundle, out)
+    html = out.read_text(encoding="utf-8")
+    external = re.findall(r"<script[^>]+src=[\"'](https?:)?//", html, re.IGNORECASE)
+    assert external == [], f"viewer still loads external scripts: {external}"
+
+
+def test_vendored_assets_are_shipped_in_the_package():
+    """The vendored libraries must be real files under viewer/static."""
+    static = REPO / "src" / "reference_agent" / "viewer" / "static"
+    for name in ("cytoscape.min.js", "marked.min.js", "purify.min.js"):
+        path = static / name
+        assert path.is_file(), f"missing vendored asset: {path}"
+        assert path.stat().st_size > 1000, f"suspiciously small vendored asset: {path}"
+
+
+def test_markdown_html_is_sanitized(tmp_path: Path):
+    """Markdown may contain HTML; the viewer must sanitize before innerHTML."""
+    html = _generate_one(tmp_path, '<img src=x onerror="alert(1)"><script>x()</script>')
+    # The sanitizer is applied at render time; the payload must not be
+    # present as executable markup in the shipped JS path.
+    assert "DOMPurify.sanitize" in html
+    assert 'bodyEl.innerHTML = html;' not in html
+
+
+def test_javascript_resource_is_not_rendered_as_link(tmp_path: Path):
+    """A `javascript:` resource must never become a clickable href.
+
+    The string itself legitimately appears in the inert JSON payload (it is
+    bundle data); the security property is that the render path refuses to
+    put it in an `href`.
+    """
+    html = _generate_one(tmp_path, "body", resource="javascript:alert(1)")
+
+    # No literal javascript: URL is written into an href attribute.
+    assert 'href="javascript:' not in html
+    # The payload is inert data, not executable script.
+    assert '<script id="okf-bundle" type="application/json">' in html
+    # The render path gates the href on an http(s) scheme check.
+    assert '^https?:\\/\\/' in html
+
+
+def test_footnotes_still_render_on_the_acme_bundle(tmp_path: Path):
+    """Sanitizing must not strip the GFM footnotes the sample relies on."""
+    out = tmp_path / "viz.html"
+    generate_visualization(SHIPPED_BUNDLES / "acme_retail", out)
+    data = _extract_bundle_data(out.read_text(encoding="utf-8"))
+    assert "[^" in data["bodies"]["computations/revenue-ytd"]
+
+
+# ---- PR 4: concept selection follows SPEC §3.2 -----------------------------
+
+
+def test_dot_directory_is_not_a_concept(tmp_path: Path):
+    bundle = tmp_path / "bundle"
+    _write(bundle / ".github" / "GUIDE.md", "---\ntype: Reference\ntitle: G\n---\n")
+    _write(bundle / "ok.md", "---\ntype: Metric\ntitle: Ok\n---\n\nbody\n")
+    out = tmp_path / "viz.html"
+    generate_visualization(bundle, out)
+    ids = {n["data"]["id"] for n in _extract_bundle_data(out.read_text(encoding="utf-8"))["nodes"]}
+    assert ids == {"ok"}
+
+
+def test_file_without_type_is_not_a_concept(tmp_path: Path):
+    bundle = tmp_path / "bundle"
+    _write(bundle / "README.md", "# Readme\n\nNot a concept.\n")
+    _write(bundle / "NOTES.md", "---\ntitle: Notes\n---\n\nNo type.\n")
+    _write(bundle / "ok.md", "---\ntype: Metric\ntitle: Ok\n---\n\nbody\n")
+    out = tmp_path / "viz.html"
+    generate_visualization(bundle, out)
+    ids = {n["data"]["id"] for n in _extract_bundle_data(out.read_text(encoding="utf-8"))["nodes"]}
+    assert ids == {"ok"}

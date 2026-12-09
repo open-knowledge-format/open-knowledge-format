@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import io
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -24,7 +25,9 @@ from reference_agent.web.fetcher import FetchError, fetch_and_parse
 def _mock_response(body: bytes, content_type: str = "text/html; charset=utf-8", url: str = "https://example.com/page"):
     resp = MagicMock()
     resp.headers = {"Content-Type": content_type}
-    resp.read.return_value = body
+    # `resp.read(n)` must behave like a stream: return a slice, then b"" at EOF.
+    stream = io.BytesIO(body)
+    resp.read.side_effect = lambda n=-1: stream.read(n)
     resp.geturl.return_value = url
     resp.__enter__.return_value = resp
     resp.__exit__.return_value = False

@@ -12,8 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 (function () {
-  const bundle = window.BUNDLE;
-  const bundleName = window.BUNDLE_NAME;
+  function readIsland(id) {
+    const el = document.getElementById(id);
+    if (!el) throw new Error("missing data island: " + id);
+    return JSON.parse(el.textContent);
+  }
+
+  const bundle = readIsland("okf-bundle");
+  const bundleName = readIsland("okf-bundle-name");
   document.title = `${bundleName} — OKF Viewer`;
   document.getElementById("bundle-name").textContent = bundleName;
 
@@ -184,13 +190,21 @@
     const resourceEl = document.getElementById("detail-resource");
     resourceEl.innerHTML = "";
     if (data.resource) {
-      const a = document.createElement("a");
-      a.href = data.resource;
-      a.textContent = data.resource;
-      a.target = "_blank";
-      a.rel = "noopener";
-      a.className = "external";
-      resourceEl.appendChild(a);
+      if (/^https?:\/\//i.test(data.resource)) {
+        const a = document.createElement("a");
+        a.href = data.resource;
+        a.textContent = data.resource;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.className = "external";
+        resourceEl.appendChild(a);
+      } else {
+        // A non-HTTP resource (for example `javascript:`) is shown as inert
+        // text so it can never become a clickable script URL.
+        const span = document.createElement("span");
+        span.textContent = data.resource;
+        resourceEl.appendChild(span);
+      }
     } else {
       resourceEl.textContent = "—";
     }
@@ -261,8 +275,10 @@
 
     const body = bundle.bodies[conceptId] || "";
     const html = marked.parse(body, { breaks: false, gfm: true });
+    // Concept bodies are untrusted: a bundle may come from anywhere. Sanitize
+    // the rendered HTML before it reaches innerHTML.
     const bodyEl = document.getElementById("detail-body");
-    bodyEl.innerHTML = html;
+    bodyEl.innerHTML = DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
     rewriteInternalLinks(bodyEl, conceptId);
 
     const bl = backlinks[conceptId] || [];

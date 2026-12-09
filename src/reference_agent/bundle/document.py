@@ -21,23 +21,23 @@ from typing import Any
 
 import yaml
 
+from reference_agent.bundle.yaml12 import OKFLoader
+
 # OKF v0.3 §4.1: `type` is the only always-required frontmatter key.
 REQUIRED_FRONTMATTER_KEYS = ("type",)
 
 _FRONTMATTER_DELIM = "---"
 
 _TIMESTAMP_TAG = "tag:yaml.org,2002:timestamp"
+# The timestamp pattern is still used to decide which strings to quote on
+# serialization. The loader itself is the 1.2 core loader, not PyYAML's 1.1
+# `SafeLoader`; see `bundle/yaml12.py`.
 _TIMESTAMP_RE = next(
     regexp
     for resolvers in yaml.SafeLoader.yaml_implicit_resolvers.values()
     for tag, regexp in resolvers
     if tag == _TIMESTAMP_TAG
 )
-_RESOLVERS_WITHOUT_TIMESTAMP = {
-    ch: [(tag, regexp) for tag, regexp in resolvers if tag != _TIMESTAMP_TAG]
-    for ch, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
-}
-
 # OKF v0.3 §5: the two RFC 3339 forms of a timestamp.
 _FULL_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _DATE_TIME_RE = re.compile(
@@ -45,18 +45,34 @@ _DATE_TIME_RE = re.compile(
 )
 
 
-class _Loader(yaml.SafeLoader):
-    """SafeLoader that leaves timestamps as the text the author wrote.
+class _Loader(OKFLoader):
+    """OKF loader: YAML 1.2 core schema, timestamps kept as written.
 
-    PyYAML implements YAML 1.1, whose implicit resolvers turn a value like
-    `2026-06-30T14:00:00Z` into a `datetime`. Dumping it back yields
-    `2026-06-30 14:00:00+00:00`, so a parse/serialize round-trip silently
-    rewrites the author's frontmatter. Dropping the resolver keeps every
-    value a string, matching the YAML 1.2 core schema.
+    PyYAML implements YAML 1.1, whose implicit resolvers turn `on`, `yes`,
+    and `010` into a boolean and an octal integer, and turn a value like
+    `2026-06-30T14:00:00Z` into a `datetime`. Dumping those back silently
+    rewrites the author's frontmatter. `OKFLoader` implements the 1.2 core
+    schema directly, which OKF §4 requires.
+
+    §4 also forbids duplicate keys. PyYAML would otherwise accept them
+    silently and keep the last one.
     """
 
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False):
+        seen: set[Any] = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in seen:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping",
+                    node.start_mark,
+                    f"found duplicate key {key!r}",
+                    key_node.start_mark,
+                )
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
 
-_Loader.yaml_implicit_resolvers = _RESOLVERS_WITHOUT_TIMESTAMP
+
 
 
 class _Dumper(yaml.SafeDumper):
@@ -66,12 +82,19 @@ class _Dumper(yaml.SafeDumper):
     `at: 2026-06-30T14:00:00Z` gives `at: '2026-06-30T14:00:00Z'`: a
     quote-only diff. Values in `plain_timestamps` stay plain; the rest are
     quoted. Both forms read back as the same string.
+
+    `_represent_str` below sets the quoting explicitly, so the dumper's
+    implicit resolvers only matter for scalars it does not represent. They
+    are still cleared of the timestamp resolver for consistency with parsing.
     """
 
     plain_timestamps: frozenset[str] = frozenset()
 
 
-_Dumper.yaml_implicit_resolvers = _RESOLVERS_WITHOUT_TIMESTAMP
+_Dumper.yaml_implicit_resolvers = {
+    ch: [(tag, regexp) for tag, regexp in resolvers if tag != _TIMESTAMP_TAG]
+    for ch, resolvers in yaml.SafeDumper.yaml_implicit_resolvers.items()
+}
 
 
 def _represent_str(dumper: _Dumper, value: str) -> yaml.ScalarNode:
@@ -120,12 +143,14 @@ class OKFDocument:
         # is found. `splitlines` already treats CRLF and LF the same.
         text = text.removeprefix("\ufeff")
         lines = text.splitlines()
-        if not lines or lines[0].strip() != _FRONTMATTER_DELIM:
+        # §4: the file starts with a line that is exactly `---`. Only the
+        # trailing carriage return of a CRLF file is tolerated.
+        if not lines or lines[0].rstrip("\r") != _FRONTMATTER_DELIM:
             return cls(frontmatter={}, body=text)
 
         end_idx = None
         for i in range(1, len(lines)):
-            if lines[i].strip() == _FRONTMATTER_DELIM:
+            if lines[i].rstrip("\r") == _FRONTMATTER_DELIM:
                 end_idx = i
                 break
         if end_idx is None:
@@ -177,16 +202,48 @@ def normalize_verified(frontmatter: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
+def _is_blank(value: Any) -> bool:
+    """OKF v0.3 §11.2: null, empty string, and empty list are absent."""
+    return value is None or value == "" or value == []
+
+
+def _valid_actor(value: Any) -> bool:
+    """Whether `value` is a usable actor (OKF v0.3 §7).
+
+    An actor is `<producer>/<version>` or `<scheme>:<id>`. A bare `human:` or
+    `team:` identifies nobody, so an event with that value is not usable.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return False
+    if "/" in text:
+        producer, _, version = text.partition("/")
+        return bool(producer.strip()) and bool(version.strip())
+    if ":" in text:
+        scheme, _, ident = text.partition(":")
+        return bool(scheme.strip()) and bool(ident.strip())
+    return False
+
+
 def _current_events(frontmatter: dict[str, Any]) -> list[dict[str, Any]]:
     """The verification events that are current (OKF v0.3 §5.3).
 
     An event is current when its `at` is at or after `generated.at`, or when
-    `generated` is absent. Events without both `by` and `at` are ignored. When
-    either timestamp cannot be parsed, the event is not current.
+    `generated` is absent. Events without a usable `by` and `at` are ignored
+    (§5.2, §7). When `generated.at` is present but malformed no event is
+    current: the producer intended a comparison, and failing safe matches
+    §11.2's freshness posture.
     """
-    events = [e for e in normalize_verified(frontmatter) if e.get("by") and e.get("at")]
+    events = []
+    for event in normalize_verified(frontmatter):
+        if not _valid_actor(event.get("by")) or event.get("at") is None:
+            continue
+        if parse_timestamp(event["at"]) is None:
+            continue
+        events.append(event)
+
     generated = frontmatter.get("generated")
-    if not isinstance(generated, dict) or not generated.get("at"):
+    if not isinstance(generated, dict) or _is_blank(generated.get("at")):
         return events
     generated_at = parse_timestamp(generated["at"])
     if generated_at is None:
@@ -211,7 +268,8 @@ def trust_tier(frontmatter: dict[str, Any]) -> str:
         return "unverified"
     for event in events:
         by = str(event.get("by") or "")
-        if by.startswith("human:"):
+        # §7: the form is `human:<id>`. A bare `human:` identifies nobody.
+        if by.startswith("human:") and by[len("human:"):].strip():
             return "human-reviewed"
     return "machine-confirmed"
 
@@ -244,12 +302,13 @@ def parse_timestamp(value: Any) -> datetime | None:
 def is_stale(frontmatter: dict[str, Any], now: datetime | None = None) -> bool:
     """Whether a concept is stale per `stale_after` (OKF v0.3 §5.5).
 
-    A concept is stale when `now >= stale_after`. An absent, null, or empty
-    `stale_after` is never stale. A value that does not parse is treated as
-    stale, because a consumer MUST NOT treat it as fresh.
+    A concept is stale when `now >= stale_after`. An absent, null, empty
+    string, or empty list `stale_after` is never stale (§11.2). A value that
+    does not parse is treated as stale, because a consumer MUST NOT treat it
+    as fresh.
     """
     raw = frontmatter.get("stale_after")
-    if raw is None or raw == "":
+    if _is_blank(raw):
         return False
     stale_after = parse_timestamp(raw)
     if stale_after is None:

@@ -7,11 +7,12 @@ This file gives the exact rules behind steps 3 to 6 of the `okf-consume` procedu
 The trust tier comes from the current verification events (section 5.3).
 
 1. Read `verified`. If it is a single mapping, treat it as a list with that one entry.
-2. Ignore each event that does not have both `by` and `at`.
+2. Ignore each event that does not have both a usable `by` and a usable `at`. An actor is `<producer>/<version>` or `<scheme>:<id>`, so a bare `human:` identifies nobody. A value of `at` that is not a timestamp means the event cannot be current.
 3. An event is current when its `at` is equal to or later than `generated.at`, or when `generated` is absent. Compare the two values as instants. A date without a time means the start of that day in UTC.
-4. If no event is current, the tier is *unverified*.
-5. If a current event has a `by` value that starts with `human:`, the tier is *human-reviewed*.
-6. Otherwise, the tier is *machine-confirmed*. This includes `team:`, `process:`, other schemes, and `<producer>/<version>` actors.
+4. If `generated.at` is present but is not a timestamp, no event is current: the producer intended a comparison, so failing safe is the only honest answer. Say that `generated.at` is malformed.
+5. If no event is current, the tier is *unverified*.
+6. If a current event has a `by` value of the form `human:<id>`, the tier is *human-reviewed*.
+7. Otherwise, the tier is *machine-confirmed*. This includes `team:`, `process:`, other schemes, and `<producer>/<version>` actors.
 
 Events that are older than `generated.at` stay in the file as history. Report them as "verified before the last change": the person who verified the concept did not read its current text. A trust tier is advice for the reader, not access control. Do not refuse a concept because its tier is low.
 

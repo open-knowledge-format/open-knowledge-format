@@ -54,14 +54,100 @@ CURRENT_STATUSES = ("stable", "draft")
 BOM = "\ufeff"
 
 
+# ---- YAML 1.2 core schema ---------------------------------------------------
+#
+# OKF section 4 requires the YAML 1.2 core schema. PyYAML implements 1.1, whose
+# resolvers turn `on`, `yes`, and `010` into a boolean and an octal integer.
+# Those are the 1.1 extras removed here: 1.2 core keeps true/false, decimal
+# (no leading zero), hex, octal-prefixed ints, floats, and null. Timestamps
+# stay strings so a round-trip does not rewrite the author's form.
+#
+# This block is duplicated in skills/okf-generate/scripts/validate.py. The two
+# copies are pinned to one fixture in tests/test_yaml12.py so they cannot drift.
+
+_NULL_RE = re.compile(r"^(?:~|null|Null|NULL|)$")
+_BOOL_RE = re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$")
+_INT_RE = re.compile(r"^[-+]?(?:0|[1-9][0-9]*|0o[0-7]+|0x[0-9a-fA-F]+)$")
+_FLOAT_RE = re.compile(
+    r"^(?:[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?"
+    r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$"
+)
+
+
 class _Loader(yaml.SafeLoader):
-    """SafeLoader that keeps timestamps as the text the author wrote."""
+    """YAML 1.2 core loader that keeps timestamps as the text written."""
+
+    def resolve(self, kind, value, implicit):
+        # `010` is not a 1.2 core int, and PyYAML's float pattern would claim
+        # it; keep it as the string the author wrote.
+        if kind is yaml.ScalarNode and implicit[0]:
+            if isinstance(value, str) and re.fullmatch(r"[-+]?0[0-9]+", value):
+                return "tag:yaml.org,2002:str"
+        return super().resolve(kind, value, implicit)
 
 
-_Loader.yaml_implicit_resolvers = {
-    ch: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:timestamp"]
-    for ch, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
-}
+def _construct_null(loader, node):
+    return None
+
+
+def _construct_bool(loader, node):
+    return loader.construct_scalar(node).lower() == "true"
+
+
+def _construct_int(loader, node):
+    """Build an int, honouring a sign before an octal or hex prefix.
+
+    `_INT_RE` allows `-0o17`, so the sign must be split off before choosing
+    the base; otherwise it falls through to `int("-0o17", 10)` and raises.
+    """
+    text = loader.construct_scalar(node)
+    sign = 1
+    if text[:1] in ("+", "-"):
+        if text[0] == "-":
+            sign = -1
+        text = text[1:]
+    if text.startswith("0o"):
+        return sign * int(text[2:], 8)
+    if text.startswith("0x"):
+        return sign * int(text[2:], 16)
+    return sign * int(text, 10)
+
+
+def _construct_float(loader, node):
+    """Build a float, including the 1.2 core `.inf` and `.nan` forms.
+
+    `float(".inf")` raises, so the special forms are mapped explicitly. The
+    value is lowercased first, so one comparison covers every case variant.
+    """
+    text = loader.construct_scalar(node).lower()
+    if text in ("inf", "+inf", ".inf", "+.inf"):
+        return float("inf")
+    if text in ("-inf", "-.inf"):
+        return float("-inf")
+    if text in ("nan", ".nan"):
+        return float("nan")
+    return float(text)
+
+
+_Loader.yaml_implicit_resolvers = {}
+
+
+def _register(tag, regexp, first):
+    _Loader.yaml_implicit_resolvers.setdefault(first, []).append((tag, regexp))
+
+
+for _c in ("~", "n", "N", ""):
+    _register("tag:yaml.org,2002:null", _NULL_RE, _c)
+for _c in ("t", "T", "f", "F"):
+    _register("tag:yaml.org,2002:bool", _BOOL_RE, _c)
+for _c in tuple("+-.0123456789"):
+    _register("tag:yaml.org,2002:int", _INT_RE, _c)
+    _register("tag:yaml.org,2002:float", _FLOAT_RE, _c)
+
+_Loader.add_constructor("tag:yaml.org,2002:null", _construct_null)
+_Loader.add_constructor("tag:yaml.org,2002:bool", _construct_bool)
+_Loader.add_constructor("tag:yaml.org,2002:int", _construct_int)
+_Loader.add_constructor("tag:yaml.org,2002:float", _construct_float)
 
 
 def read_frontmatter(path: Path) -> tuple[dict, str | None]:
@@ -115,6 +201,22 @@ def as_tags(value: Any) -> list[str]:
     return [str(t) for t in as_list(value) if not blank(t)]
 
 
+def valid_actor(value: Any) -> bool:
+    """Section 7: an actor is `<producer>/<version>` or `<scheme>:<id>`.
+
+    A bare `human:` or `team:` identifies nobody, so an event that carries it
+    is not usable and is ignored like an event missing `by`.
+    """
+    text = str(value or "").strip()
+    if "/" in text:
+        producer, _, version = text.partition("/")
+        return bool(producer.strip()) and bool(version.strip())
+    if ":" in text:
+        scheme, _, ident = text.partition(":")
+        return bool(scheme.strip()) and bool(ident.strip())
+    return False
+
+
 class Bundle:
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -161,20 +263,37 @@ def describe(bundle: Bundle, path: Path, meta: dict, now: datetime) -> dict:
     generated_at = parse_timestamp(generated_at_text)
 
     # Section 5.3: an event is current when at >= generated.at, or when
-    # generated is absent. An event without both by and at is ignored.
+    # generated is absent. Section 5.2: an event without a usable by and at is
+    # ignored. A present but malformed generated.at makes no event current,
+    # matching the reference consumer and the freshness posture of section 11.2.
     events = [
         e for e in as_list(meta.get("verified"))
-        if isinstance(e, dict) and not blank(e.get("by")) and parse_timestamp(e.get("at"))
+        if isinstance(e, dict) and valid_actor(e.get("by")) and parse_timestamp(e.get("at"))
     ]
-    current = [e for e in events if generated_at is None or parse_timestamp(e.get("at")) >= generated_at]
+    generated_malformed = (
+        not blank(generated_at_text) and generated_at is None
+    )
+    if generated_malformed:
+        current: list = []
+    else:
+        current = [
+            e for e in events
+            if generated_at is None or parse_timestamp(e.get("at")) >= generated_at
+        ]
     if not current:
         trust = "unverified"
-    elif any(str(e.get("by")).startswith("human:") for e in current):
+    elif any(
+        str(e.get("by")).startswith("human:")
+        and str(e.get("by"))[len("human:"):].strip()
+        for e in current
+    ):
         trust = "human-reviewed"
     else:
         trust = "machine-confirmed"
 
     notes = []
+    if generated_malformed:
+        notes.append("generated.at is malformed, so no verification is current")
     stale_after_text = meta.get("stale_after")
     stale_after = parse_timestamp(stale_after_text)
     malformed_stale = not blank(stale_after_text) and stale_after is None

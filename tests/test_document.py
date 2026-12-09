@@ -101,18 +101,29 @@ def test_normalize_verified_treats_bare_mapping_as_list():
 def test_trust_tier():
     assert trust_tier({}) == "unverified"
     assert trust_tier(
-        {"verified": [{"by": "process:finance-nightly", "at": "x"}]}
+        {"verified": [{"by": "process:finance-nightly", "at": "2026-01-01T00:00:00Z"}]}
     ) == "machine-confirmed"
     assert trust_tier(
         {"verified": [
-            {"by": "process:finance-nightly", "at": "x"},
-            {"by": "human:ahormati", "at": "y"},
+            {"by": "process:finance-nightly", "at": "2026-01-01T00:00:00Z"},
+            {"by": "human:ahormati", "at": "2026-01-02T00:00:00Z"},
         ]}
     ) == "human-reviewed"
     # A bare mapping is treated as a one-element list.
-    assert trust_tier({"verified": {"by": "human:ahormati", "at": "z"}}) == "human-reviewed"
+    assert trust_tier(
+        {"verified": {"by": "human:ahormati", "at": "2026-01-01T00:00:00Z"}}
+    ) == "human-reviewed"
     # An event without both `by` and `at` is ignored.
     assert trust_tier({"verified": {"by": "human:ahormati"}}) == "unverified"
+    # An event whose `at` is not a timestamp is ignored, even with no
+    # `generated` to compare against (§5.2). This used to inflate trust.
+    assert trust_tier(
+        {"verified": {"by": "human:ahormati", "at": "soon"}}
+    ) == "unverified"
+    # `human:` with no id identifies nobody (§7).
+    assert trust_tier(
+        {"verified": {"by": "human:", "at": "2026-01-01T00:00:00Z"}}
+    ) == "unverified"
 
 
 def test_trust_tier_uses_only_current_events():

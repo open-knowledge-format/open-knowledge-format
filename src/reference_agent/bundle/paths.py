@@ -46,3 +46,18 @@ def parse_concept_id(s: str) -> tuple[str, ...]:
     for p in parts:
         _validate_segment(p)
     return parts
+
+
+_BQ_LABEL_INVALID = re.compile(r"[^a-z0-9_-]+")
+
+
+def bq_label_value(concept_path: str) -> str:
+    """Turn a bundle-relative path into a valid BigQuery label value.
+
+    BigQuery labels accept only `[a-z0-9_-]` and at most 63 characters. The
+    run-on-bq skill sets `okf_concept: <bundle-relative-path>`, so the path has
+    to be sanitized: `computations/revenue-ytd.md` is not a legal label value.
+    """
+    value = _BQ_LABEL_INVALID.sub("_", concept_path.lower()).strip("_")
+    value = re.sub(r"_+", "_", value)
+    return value[:63].strip("_") or "unknown"
