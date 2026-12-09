@@ -94,7 +94,7 @@ def test_manifests_make_the_skills_dir_the_plugin_root():
     assert claude_entry["source"] == "./skills"
     assert codex_entry["source"] == {"source": "local", "path": "./skills"}
     assert claude_plugin["skills"] == "./"
-    assert codex_plugin["skills"] == "./"
+    assert sorted(codex_plugin["skills"]) == [f"./{p.name}" for p in SKILL_DIRS]
 
 
 # ---- skill folders -----------------------------------------------------------
