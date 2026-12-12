@@ -278,6 +278,15 @@ A tool without plugin support can load a skill from its skills directory. Copy
 a folder from `skills/` to `~/.agents/skills/` for the Codex IDE extension, or
 to `~/.gemini/config/skills/` for the Antigravity app and IDE.
 
+## Ecosystem
+
+Open-source libraries and tools built around OKF v0.3:
+
+- **[OpenKnowledgeFormat](https://github.com/AI-Guiders/open-knowledge-format)**
+  ([NuGet](https://www.nuget.org/packages/OpenKnowledgeFormat)) — MIT-licensed
+  .NET library for reading, round-trip editing, scanning, and validating
+  OKF v0.3 bundles with lossless extension profiles and dependency injection.
+
 ## Tests
 
 ```
