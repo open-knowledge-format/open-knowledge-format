@@ -9,9 +9,9 @@ differently:
   vendor-neutral format, so spec changes are held to a higher bar. Open an
   issue describing the problem and the proposed change before sending a pull
   request, so the design can be discussed first.
-- **The reference agent, viewer, samples, and bundles** — proof-of-concept
-  tooling that demonstrates producing and consuming OKF. Ordinary pull
-  requests are welcome.
+- **The reference agent, viewer, samples, usecases and bundles** —
+  proof-of-concept tooling that demonstrates producing and consuming OKF.
+  Ordinary pull requests are welcome.
 
 To get started contributing:
 
@@ -41,3 +41,15 @@ All submissions, including submissions by project members, require review. We
 use GitHub pull requests for this purpose. Consult
 [GitHub Help](https://help.github.com/articles/about-pull-requests/) for more
 information on using pull requests.
+
+## Contribution terms
+
+This Project welcomes contributions, suggestions, and feedback. All contributions, suggestions, and feedback you submitted are accepted under the [Project's license](./LICENSE.md). You represent that if you do not own copyright in the code that you have the authority to submit it under the [Project's license](./LICENSE.md). All feedback, suggestions, or contributions are not confidential.
+
+The Project abides by the Organization's [code of conduct](./CODE_OF_CONDUCT.md) and [trademark policy](./governance/TRADEMARKS.md).
+
+These terms are from [Minimum Viable Governance](https://github.com/github/MVG) (MVG-0.1-beta) by GitHub, licensed under the [CC-BY 4.0 License](https://creativecommons.org/licenses/by/4.0/).
+
+## Becoming a maintainer
+
+The maintainers are listed in [MAINTAINERS.md](./MAINTAINERS.md). To become a maintainer, you need a record of contributions to this project that were reviewed and merged. New maintainers are added with the approval of the current maintainers, as set out in [GOVERNANCE.md](./GOVERNANCE.md).
