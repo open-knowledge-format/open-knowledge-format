@@ -1,0 +1,266 @@
+{
+  "now": "2026-07-01T00:00:00Z",
+  "okf_version": "0.3",
+  "not_concepts": [
+    "notes/no-frontmatter.md",
+    "notes/no-type.md"
+  ],
+  "concepts": {
+    "freshness/date-only-future": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "freshness/date-only-past": {
+      "trust": "unverified",
+      "stale": true,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "freshness/exactly-now": {
+      "trust": "unverified",
+      "stale": true,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "freshness/future": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "freshness/malformed": {
+      "trust": "unverified",
+      "stale": true,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "freshness/null": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "freshness/offset-future": {
+      "trust": "unverified",
+      "stale": true,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "freshness/past": {
+      "trust": "unverified",
+      "stale": true,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "lifecycle/deprecated-no-replacement": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "deprecated",
+      "current": false,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "lifecycle/deprecated-relative": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "deprecated",
+      "current": false,
+      "verified_before_change": false,
+      "replacement_id": "lifecycle/new-metric"
+    },
+    "lifecycle/deprecated-superseded": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "deprecated",
+      "current": false,
+      "verified_before_change": false,
+      "replacement_id": "lifecycle/new-metric"
+    },
+    "lifecycle/draft": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "draft",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "lifecycle/new-metric": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "lifecycle/status-absent": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "lifecycle/superseded-ignored-unless-deprecated": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "lifecycle/unknown-status": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "retired",
+      "current": false,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/bare-mapping": {
+      "trust": "human-reviewed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/date-only-equal": {
+      "trust": "human-reviewed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/event-without-at": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/event-without-by": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/human-after-generation": {
+      "trust": "human-reviewed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/human-and-process": {
+      "trust": "human-reviewed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/human-before-generation": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": true,
+      "replacement_id": null
+    },
+    "trust/human-equal-to-generation": {
+      "trust": "human-reviewed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/no-generated": {
+      "trust": "human-reviewed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/no-trust-fields": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/offsets-before-generation": {
+      "trust": "unverified",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": true,
+      "replacement_id": null
+    },
+    "trust/offsets-compare-as-instants": {
+      "trust": "human-reviewed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/old-human-new-process": {
+      "trust": "machine-confirmed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/other-scheme-is-not-human": {
+      "trust": "machine-confirmed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/process-only": {
+      "trust": "machine-confirmed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    },
+    "trust/team-only": {
+      "trust": "machine-confirmed",
+      "stale": false,
+      "status": "stable",
+      "current": true,
+      "verified_before_change": false,
+      "replacement_id": null
+    }
+  }
+}

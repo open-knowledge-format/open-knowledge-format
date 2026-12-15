@@ -1,0 +1,46 @@
+{
+  "documents": [
+    {
+      "name": "plain",
+      "document": "---\ntype: Metric\n---\n\nRevenue is net of returns.\n",
+      "body_digest": "sha256:6029e1a5b4ea010ae19e780daaee3fa2423046afc7f665ef3e67eaf7411038a3"
+    },
+    {
+      "name": "same-body-other-frontmatter",
+      "document": "---\ntype: Metric\ntitle: Revenue\nstale_after: \"2026-09-01\"\n---\n\nRevenue is net of returns.\n",
+      "body_digest": "sha256:6029e1a5b4ea010ae19e780daaee3fa2423046afc7f665ef3e67eaf7411038a3"
+    },
+    {
+      "name": "crlf",
+      "document": "---\r\ntype: Metric\r\n---\r\n\r\nRevenue is net of returns.\r\n",
+      "body_digest": "sha256:6029e1a5b4ea010ae19e780daaee3fa2423046afc7f665ef3e67eaf7411038a3"
+    },
+    {
+      "name": "changed-body",
+      "document": "---\ntype: Metric\n---\n\nRevenue includes returns.\n",
+      "body_digest": "sha256:b4c8dc50b824ac1945847dc697eea3db021f8d6361410a691d7b363c77647a8c"
+    },
+    {
+      "name": "unicode",
+      "document": "---\ntype: Metric\n---\n\nUmsatz über 1 Mio €.\n",
+      "body_digest": "sha256:d724f278402e6ac4e6419be6bd29f614eb1aa4a3428bc7c7ccd2fdbe857ec871"
+    },
+    {
+      "name": "empty-body",
+      "document": "---\ntype: Metric\n---\n",
+      "body_digest": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "assets": [
+    {
+      "name": "sql-asset",
+      "content": "SELECT 1\n",
+      "digest": "sha256:a0a22c9dfa428cdce6fb3e58a40d4052335e17e5fbe42efc2f17f9ca813be62c"
+    },
+    {
+      "name": "asset-line-endings-are-not-normalized",
+      "content": "SELECT 1\r\n",
+      "digest": "sha256:12b452a5aff2b2ccfb58421ef1c53e615f5ca2ca249d26219ccb9e8950e1cf4e"
+    }
+  ]
+}
