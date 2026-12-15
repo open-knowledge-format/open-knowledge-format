@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/open-knowledge-format/open-knowledge-format/schema/okf-bundle-index.schema.json",
+  "title": "OKF v0.3 bundle-root index.md frontmatter",
+  "description": "Bundle metadata in the frontmatter of the bundle-root index.md (SPEC.md section 8.1). An index.md in a subdirectory has no frontmatter. Unknown keys are allowed.",
+  "type": "object",
+  "properties": {
+    "okf_version": { "type": "string", "pattern": "^\\d+\\.\\d+$" },
+    "title": { "type": "string" },
+    "description": { "type": "string" },
+    "license": { "type": "string" }
+  }
+}

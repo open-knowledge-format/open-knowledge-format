@@ -718,7 +718,7 @@ These items stay for a future version:
 - The attester ABI, portability, and sandboxes. These will possibly come with future work on serving and Skills.
 - Attestation caches.
 - Semantic-layer templates (Looker, dbt), where the attester compares a model and its binding, not SQL text.
-- Typed relationships between concepts. Use links, path fields (§6.4), and extension keys (§4.1) until the community agrees on one form.
+- Typed relationships between concepts. Use links, path fields (§6.4), and extension keys (§4.1) until the community agrees on one form. Appendix C.3 has a draft.
 - Validity windows, source drift signals, and a `refuted` verification event. Use extension keys until the community agrees on one form.
 
 ---
@@ -941,3 +941,75 @@ v0.2 replaced OKF v0.1. It made two changes that renamed or removed v0.1 fields.
 - The concept type `Attested Computation` and its keys `runtime`, `parameters`, `computation`, `executor`, and `attester` (§10).
 - The conventional body heading `# Computation` (§4.2).
 - The actor convention (§7).
+
+---
+
+## Appendix C: Draft proposals for v0.4 (non-normative)
+
+Nothing in this appendix is part of v0.3. A v0.3 consumer ignores the keys that it defines, under the extension rules of §4.1, and a bundle that uses them stays conformant. The appendix exists so that the community can discuss the proposals before a version adopts them. Where this appendix and the numbered sections disagree, the numbered sections govern.
+
+### C.1 Security considerations
+
+The v0.3 text limits where a consumer may read files (§3.2, §6). It does not discuss the risks of reading and running bundle content. These points are proposed for the normative text of a later version.
+
+- **Bundle content is untrusted input.** A body can contain text that is written to steer an LLM consumer, whether the author meant it or not. A consumer SHOULD treat bodies as data. A body SHOULD NOT be able to change the tools, permissions, or instructions of the consumer. A trust tier (§5.3) does not make instructions in a body safe to follow.
+- **Executors and attesters are code from the bundle author.** A consumer MUST NOT run an `executor.resource` or an `attester.resource` unless the operator chose to trust that bundle. A consumer SHOULD run an attester in a sandbox that has no network access and can read only the receipt. §10.2 fixes the interface and leaves the packaging open, so the sandbox is a decision for the consumer.
+- **Trust fields are claims.** `generated`, `verified`, and actors record what a file says. Anyone who can edit the file can write `human:` in it. A consumer SHOULD base its reliance on `human:` on how it obtained the bundle, for example a repository with required reviews or a signed tag, and not on the file alone. Content digests (C.2) bind a claim to content. They do not authenticate who made it.
+- **Sensitive data.** Producers SHOULD NOT put credentials, or personal data from sample rows, in a bundle. A bundle is often copied and indexed.
+- **Copied material.** Material that a producer copies into a bundle, for example under `references/` (§6.3), keeps its original license. The bundle-level `license` (§8.1) does not change that. A producer SHOULD record the origin and the license of a copy in `sources`.
+
+### C.2 Content digests
+
+A **digest** is the string `sha256:` followed by 64 lowercase hexadecimal characters.
+
+- The **body digest** of a concept is the SHA-256 of the UTF-8 bytes of its body (§2), after each CRLF is replaced with LF. The frontmatter is not part of the digest.
+- The **asset digest** of a non-Markdown file is the SHA-256 of its bytes. Line endings are not changed.
+
+Proposed keys:
+
+```
+verified:
+  - { by: "human:ahormati", at: "2026-06-25T09:00:00Z", digest: "sha256:..." }
+computation_digest: "sha256:..."     # digest of the file that `computation` refers to
+executor: { resource: /references/skills/run-on-bq.md, digest: "sha256:..." }
+attester: { resource: /references/attesters/sql-equality.py, digest: "sha256:..." }
+```
+
+Proposed consumer rules:
+
+- A verification event that has a `digest` is current (§5.3) only when the timestamp rule holds **and** the digest equals the body digest of the concept today. This closes the case where a person changes the content and does not update `generated.at`.
+- When `computation_digest`, `executor.digest`, or `attester.digest` is present and does not equal the digest of the file that the path field resolves to, the consumer MUST NOT show a value as attested (§10.2).
+- An absent digest changes nothing from v0.3.
+
+A digest detects change. An attacker who can edit a file can also edit the digest next to it, so digests help only together with an authenticated way to get the bundle (C.1). The body digest does not cover frontmatter keys such as `resource` or `parameters`. A producer that needs those keys covered for a computation SHOULD pin the code with `computation_digest` and the binding with the attester.
+
+`conformance/digest.json` has test vectors.
+
+### C.3 Typed relations
+
+Links (§6.1) are untyped, so a consumer cannot read "joins with `customers` on `customer_id`" from prose. A proposed `relations` key adds typed edges to the bundle graph (§6.4):
+
+```
+relations:
+  - { type: joins_with, target: /tables/customers.md, on: [{ left: customer_id, right: customer_id }] }
+  - { type: depends_on, target: /tables/orders.md }
+```
+
+- `type` is REQUIRED and `target` is REQUIRED. `target` is a path field (§6.2).
+- `on` is optional. It lists column pairs for `joins_with`.
+- The type vocabulary is open. These names are suggested so that producers converge: `joins_with`, `depends_on`, `derived_from`, `see_also`.
+- A consumer ignores an entry without `type` or `target` (§11.2, rule 3). A relation does not replace a link in the body. A producer SHOULD keep the prose.
+
+### C.4 Schemas and conformance suite
+
+The repository has two machine-readable aids for v0.3. They are not normative.
+
+- `schema/okf-concept.schema.json` and `schema/okf-bundle-index.schema.json` describe the frontmatter that a **producer** should write. They are stricter than the consumer rules of §11.2: a document that fails them is still readable by a conformant consumer.
+- `conformance/` has a bundle and an `expected.json` file. For each concept, the file gives the trust tier, staleness, status, currentness, and replacement that a v0.3 consumer must report at a fixed `now`. It covers each rule of §5.3, §5.4, and §5.5, including equal timestamps, different UTC offsets, date-only values, and malformed values.
+
+### C.5 Open questions
+
+- A canonical form of the frontmatter, so that a digest can cover it.
+- Signed verification events.
+- A sandbox profile and a receipt and verdict format for attesters (§12.2).
+- Relations from one concept to many replacements, for a concept that is split.

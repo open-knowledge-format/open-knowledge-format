@@ -1,0 +1,6 @@
+---
+type: Metric
+verified: [{ by: "human:a", at: "2020-01-01T00:00:00Z" }]
+---
+
+Body.

@@ -254,6 +254,24 @@ The HTML embeds the bundle as a JSON blob and uses
 both loaded from a CDN. No data leaves the page; the bundle is parsed
 once at generation time and serialized into the file.
 
+## Schemas and conformance suite
+
+Two machine-readable aids ship with the v0.3 spec. Neither is normative.
+
+- [`schema/`](schema/) has JSON Schemas for the frontmatter of a concept and of
+  the bundle-root `index.md`. They describe what a *producer* should write, so
+  a CI job can check a bundle without custom code.
+- [`conformance/`](conformance/) has a bundle plus an `expected.json` file that
+  fixes the trust tier, staleness, and lifecycle result for each edge case of
+  the spec (equal timestamps, UTC offsets, date-only values, malformed
+  values). A consumer implementation can run it to show that it agrees with
+  the spec.
+
+[SPEC.md Appendix C](SPEC.md#appendix-c-draft-proposals-for-v04-non-normative)
+collects draft proposals for the next version: security considerations,
+content digests that bind a verification to the content it covers, and typed
+relations between concepts.
+
 ## Agent skills
 
 The [`skills/`](skills/) directory holds two [Agent Skills](https://agentskills.io)

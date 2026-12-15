@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/open-knowledge-format/open-knowledge-format/schema/okf-concept.schema.json",
+  "title": "OKF v0.3 concept frontmatter",
+  "description": "Producer-side shape of the frontmatter of an OKF v0.3 concept (SPEC.md sections 4, 5, 7 and 10). Validate the parsed YAML mapping, with timestamps converted to ISO 8601 strings. Unknown keys are allowed (section 4.1). The schema is stricter than the consumer rules of section 11.2, which tolerate malformed values: a document that fails here is still readable by a conformant consumer.",
+  "type": "object",
+  "required": ["type"],
+  "properties": {
+    "type": { "type": "string", "pattern": "\\S" },
+    "title": { "type": "string" },
+    "description": { "type": "string" },
+    "resource": { "type": "string" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "generated": {
+      "type": "object",
+      "required": ["by"],
+      "properties": {
+        "by": { "$ref": "#/$defs/actor" },
+        "at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "verified": {
+      "oneOf": [
+        { "$ref": "#/$defs/verification" },
+        { "type": "array", "items": { "$ref": "#/$defs/verification" } }
+      ]
+    },
+    "status": {
+      "type": "string",
+      "description": "draft, stable or deprecated. Other values are kept by consumers and treated as not current (section 5.4), so they are not rejected here."
+    },
+    "superseded_by": { "type": "string" },
+    "stale_after": { "$ref": "#/$defs/timestamp" },
+    "sources": {
+      "oneOf": [
+        { "$ref": "#/$defs/source" },
+        { "type": "array", "items": { "$ref": "#/$defs/source" } }
+      ]
+    },
+    "usage_window": { "$ref": "#/$defs/usageWindow" },
+    "runtime": { "type": "string", "pattern": "\\S" },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "type"],
+        "properties": {
+          "name": { "type": "string", "pattern": "\\S" },
+          "type": { "type": "string", "pattern": "\\S" },
+          "required": { "type": "boolean" }
+        }
+      }
+    },
+    "computation": { "type": "string" },
+    "executor": {
+      "type": "object",
+      "properties": {
+        "resource": { "type": "string" },
+        "receipt": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "attester": {
+      "type": "object",
+      "properties": {
+        "resource": { "type": "string" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "Attested Computation" } } },
+      "then": { "required": ["runtime"] }
+    }
+  ],
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "description": "RFC 3339 date-time with an offset, or a full-date (the start of that day in UTC). A date-time without an offset is invalid (section 5).",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}([Tt]\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?([Zz]|[+-]\\d{2}:\\d{2}))?$"
+    },
+    "actor": {
+      "type": "string",
+      "description": "producer/version, or scheme:id (section 7).",
+      "pattern": "\\S"
+    },
+    "verification": {
+      "type": "object",
+      "required": ["by", "at"],
+      "properties": {
+        "by": { "$ref": "#/$defs/actor" },
+        "at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "usageWindow": {
+      "type": "object",
+      "properties": {
+        "from": { "$ref": "#/$defs/timestamp" },
+        "to": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["resource"],
+      "properties": {
+        "resource": { "type": "string", "pattern": "\\S" },
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "author": { "$ref": "#/$defs/actor" },
+        "usage_count": { "type": "integer", "minimum": 0 },
+        "last_modified": { "$ref": "#/$defs/timestamp" },
+        "usage_window": { "$ref": "#/$defs/usageWindow" }
+      }
+    }
+  }
+}
