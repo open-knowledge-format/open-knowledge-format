@@ -183,7 +183,9 @@
 
     const resourceEl = document.getElementById("detail-resource");
     resourceEl.innerHTML = "";
-    if (data.resource) {
+    // Link only http(s) resources, as the sources list does; show any other
+    // value (for example a javascript: URI or a bundle path) as text.
+    if (data.resource && /^https?:\/\//.test(data.resource)) {
       const a = document.createElement("a");
       a.href = data.resource;
       a.textContent = data.resource;
@@ -192,7 +194,7 @@
       a.className = "external";
       resourceEl.appendChild(a);
     } else {
-      resourceEl.textContent = "—";
+      resourceEl.textContent = data.resource || "—";
     }
 
     const tagsEl = document.getElementById("detail-tags");
