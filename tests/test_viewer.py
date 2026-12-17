@@ -98,9 +98,23 @@ def _make_bundle(root: Path) -> None:
 
 
 def _extract_bundle_data(html: str) -> dict:
-    m = re.search(r"window\.BUNDLE\s*=\s*(\{.*?\});", html, re.DOTALL)
+    m = re.search(r"window\.BUNDLE\s*=\s*(\{.*?\});\s*</script>", html, re.DOTALL)
     assert m, "BUNDLE JSON not found in generated HTML"
     return json.loads(m.group(1))
+
+
+def _extract_bundle_name(html: str) -> str:
+    m = re.search(r"window\.BUNDLE_NAME\s*=\s*(\".*?\");\n", html)
+    assert m, "BUNDLE_NAME not found in generated HTML"
+    return json.loads(m.group(1))
+
+
+def _data_script(html: str) -> str:
+    # The template follows the data block with the viewer's own <script>, so
+    # this spans the whole data block even if concept text closed it early.
+    m = re.search(r"(window\.BUNDLE_NAME\s*=.*?)\n</script>\n<script>", html, re.DOTALL)
+    assert m, "data <script> block not found in generated HTML"
+    return m.group(1)
 
 
 def test_generate_visualization_writes_html(tmp_path: Path):
@@ -230,6 +244,69 @@ def test_trust_signals_appear_in_graph_payload(tmp_path: Path):
     assert users["generated"]["by"] == "reference_agent/gemini"
     assert len(users["verified"]) == 2
     assert users["sources"][0]["id"] == "bq"
+
+
+def test_script_close_tag_in_concept_text_is_escaped(tmp_path: Path):
+    bundle = tmp_path / "bundle"
+    _write(
+        bundle / "references" / "embed.md",
+        """
+        ---
+        type: Reference
+        title: "Embed </script><script>alert(1)</script>"
+        description: "Uses <b>tags</b> & </SCRIPT> in upper case"
+        ---
+        A page that embeds a widget:
+
+        ```html
+        <script src="https://example.com/widget.js"></script>
+        <!-- comment -->
+        ```
+        """,
+    )
+    out = tmp_path / "viz.html"
+    name = "</script><b>name</b>"
+    generate_visualization(bundle, out, bundle_name=name)
+    html = out.read_text(encoding="utf-8")
+
+    # The data block carries no raw markup characters, so nothing in it can
+    # close the script element or open a comment.
+    block = _data_script(html)
+    assert not any(c in block for c in "<>&")
+
+    assert _extract_bundle_name(html) == name
+    data = _extract_bundle_data(html)
+    node = data["nodes"][0]["data"]
+    assert node["label"] == "Embed </script><script>alert(1)</script>"
+    assert node["description"] == "Uses <b>tags</b> & </SCRIPT> in upper case"
+    body = data["bodies"]["references/embed"]
+    assert '<script src="https://example.com/widget.js"></script>' in body
+    assert "<!-- comment -->" in body
+
+
+def test_placeholders_in_bundle_text_are_not_expanded(tmp_path: Path):
+    bundle = tmp_path / "bundle"
+    _write(
+        bundle / "references" / "viewer.md",
+        """
+        ---
+        type: Reference
+        title: About __BUNDLE_NAME__ and __BUNDLE_DATA__
+        ---
+        The template has __BUNDLE_NAME__, __BUNDLE_DATA__, and /*__VIZ_JS__*/.
+        """,
+    )
+    out = tmp_path / "viz.html"
+    name = "demo __BUNDLE_DATA__ /*__VIZ_CSS__*/ name"
+    generate_visualization(bundle, out, bundle_name=name)
+    html = out.read_text(encoding="utf-8")
+
+    assert _extract_bundle_name(html) == name
+    data = _extract_bundle_data(html)
+    assert data["nodes"][0]["data"]["label"] == "About __BUNDLE_NAME__ and __BUNDLE_DATA__"
+    assert data["bodies"]["references/viewer"].startswith(
+        "The template has __BUNDLE_NAME__, __BUNDLE_DATA__, and /*__VIZ_JS__*/."
+    )
 
 
 def test_raises_when_bundle_missing(tmp_path: Path):

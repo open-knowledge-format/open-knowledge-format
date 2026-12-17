@@ -38,6 +38,9 @@ _TYPE_PALETTE = {
     "Reference": "#10b981",
 }
 _DEFAULT_NODE_COLOR = "#94a3b8"
+_PLACEHOLDER_RE = re.compile(
+    r"/\*__VIZ_CSS__\*/|/\*__VIZ_JS__\*/|__BUNDLE_NAME__|__BUNDLE_DATA__"
+)
 
 
 @dataclass
@@ -192,6 +195,23 @@ def _load_asset(name: str) -> str:
     return asset_path.read_text(encoding="utf-8")
 
 
+def _json_for_script(value: Any) -> str:
+    """Serialize ``value`` as JSON that is safe inside an inline ``<script>``.
+
+    The HTML parser ends a script element at the first ``</script>``, even
+    inside a JavaScript string, so concept text that contains it would break
+    the page and could inject markup. Escaping ``<``, ``>``, and ``&`` as
+    ``\\uXXXX`` keeps the value identical for JSON and JavaScript.
+    ``ensure_ascii`` also keeps U+2028 and U+2029 escaped.
+    """
+    return (
+        json.dumps(value, default=str, ensure_ascii=True)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+
+
 def generate_visualization(
     bundle_root: Path,
     out_path: Path,
@@ -214,13 +234,15 @@ def generate_visualization(
     js = _load_asset("viz.js")
     name = bundle_name or bundle_root.resolve().name
 
-    html = (
-        template
-        .replace("/*__VIZ_CSS__*/", css)
-        .replace("/*__VIZ_JS__*/", js)
-        .replace("__BUNDLE_NAME__", json.dumps(name))
-        .replace("__BUNDLE_DATA__", json.dumps(graph, default=str))
-    )
+    # Substitute in one pass, so that a placeholder inside the bundle name
+    # or a concept is never expanded by a later replacement.
+    replacements = {
+        "/*__VIZ_CSS__*/": css,
+        "/*__VIZ_JS__*/": js,
+        "__BUNDLE_NAME__": _json_for_script(name),
+        "__BUNDLE_DATA__": _json_for_script(graph),
+    }
+    html = _PLACEHOLDER_RE.sub(lambda m: replacements[m.group(0)], template)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(html, encoding="utf-8")
 
