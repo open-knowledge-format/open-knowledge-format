@@ -34,7 +34,7 @@ This skill answers questions from an OKF v0.3 bundle and reports how far the rea
 
 Do not read the whole bundle at once. Use one of these methods:
 
-- **Scan script.** Run `python3 scripts/scan.py <bundle-root>` from this skill's directory. It prints one entry per concept with its ID, type, trust tier, status, freshness, title, and description. Filter with `--type`, `--tag`, `--grep`, `--current`, `--stale`, `--deprecated`, or `--unverified`. Use `--json` for structured output. The script needs Python 3.9 or later and PyYAML.
+- **Scan script.** Run `python3 scripts/scan.py <bundle-root>` from this skill's directory. It prints one entry per concept with its ID, type, trust tier, status, freshness, title, and description. Filter with `--type`, `--tag`, `--grep`, `--current`, `--stale`, `--deprecated`, or `--unverified`. Use `--json` for structured output. Add `--limit N` to keep the first N concepts and `--fields id,title,trust` to keep only those keys in the JSON, so a large bundle does not fill your context. A file that repeats a frontmatter key is skipped as not a concept. The script needs Python 3.9 or later and PyYAML.
 - **Index files.** Read the root `index.md`. Then read only the `index.md` files of the directories that relate to the question. If a directory has no `index.md`, list its files and read the frontmatter of each.
 
 Then open only the concept documents that you need. Before you answer, look for other concepts on the same topic, for example with `scan.py --grep`, so that you find any conflict.

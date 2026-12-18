@@ -24,8 +24,11 @@ of section 11.2.
 Usage:
     scan.py BUNDLE_ROOT [--type TYPE] [--tag TAG] [--grep TEXT] [--current]
             [--stale] [--deprecated] [--unverified] [--now DATETIME] [--json]
+            [--limit N] [--fields FIELD,FIELD,...]
 
-Filters combine with AND. Exit status is 0, or 2 for a usage or setup problem.
+Filters combine with AND. --limit keeps the first N selected concepts. --fields
+keeps only the named keys of each concept in the JSON output. A file whose
+frontmatter repeats a key is not a concept (section 4). Exit status is 0, or 2 for a usage or setup problem.
 """
 
 from __future__ import annotations
@@ -52,10 +55,30 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TRUST_ORDER = ("human-reviewed", "machine-confirmed", "unverified")
 CURRENT_STATUSES = ("stable", "draft")
 BOM = "\ufeff"
+CONCEPT_FIELDS = (
+    "id", "path", "type", "title", "description", "tags", "resource", "status", "current",
+    "superseded_by", "replacement_id", "trust", "verified_before_change", "generated_at",
+    "stale_after", "stale", "runtime", "notes",
+)
+
+
+class DuplicateKeyError(Exception):
+    def __init__(self, key: Any, line: int) -> None:
+        super().__init__(f"duplicate key {key!r}")
+        self.key = key
+        self.line = line
 
 
 class _Loader(yaml.SafeLoader):
-    """SafeLoader that keeps timestamps as the text the author wrote."""
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in seen:
+                raise DuplicateKeyError(key, key_node.start_mark.line + 2)
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
 
 
 _Loader.yaml_implicit_resolvers = {
@@ -73,6 +96,8 @@ def read_frontmatter(path: Path) -> tuple[dict, str | None]:
         if lines[index].rstrip("\r") == "---":
             try:
                 meta = yaml.load("\n".join(lines[1:index]), Loader=_Loader)
+            except DuplicateKeyError as exc:
+                return {}, f"frontmatter repeats the key {exc.key!r} on line {exc.line}"
             except yaml.YAMLError:
                 return {}, "frontmatter does not parse"
             if meta is None:
@@ -255,7 +280,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--unverified", action="store_true", help="only unverified concepts")
     parser.add_argument("--now", help="current time as an RFC 3339 date-time, for staleness")
     parser.add_argument("--json", action="store_true", help="print JSON")
+    parser.add_argument("--limit", type=int, help="print at most N selected concepts")
+    parser.add_argument("--fields", help="comma-separated concept keys to keep in the JSON output")
     args = parser.parse_args(argv)
+    if args.limit is not None and args.limit < 0:
+        print("scan.py: --limit must be 0 or more", file=sys.stderr)
+        return 2
+    fields = None
+    if args.fields is not None:
+        fields = [f for f in (part.strip() for part in args.fields.split(",")) if f]
+        unknown = [f for f in fields if f not in CONCEPT_FIELDS]
+        if not fields or unknown:
+            print(f"scan.py: --fields takes names from: {', '.join(CONCEPT_FIELDS)}"
+                  + (f" (unknown: {', '.join(unknown)})" if unknown else ""), file=sys.stderr)
+            return 2
 
     root = args.bundle.resolve()
     if not root.is_dir():
@@ -284,10 +322,12 @@ def main(argv: list[str] | None = None) -> int:
             continue
         concepts.append(describe(bundle, path, meta, now))
     selected = [c for c in concepts if matches(c, args, root)]
+    shown = selected if args.limit is None else selected[:args.limit]
 
     summary = {
         "concepts": len(concepts),
         "selected": len(selected),
+        "shown": len(shown),
         "not_concepts": len(not_concepts),
         "types": dict(Counter(str(c["type"]) for c in concepts).most_common()),
         "trust": {tier: sum(c["trust"] == tier for c in concepts) for tier in TRUST_ORDER},
@@ -310,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
             "okf_version": bundle.okf_version,
             "now": now.isoformat(),
             "summary": summary,
-            "concepts": selected,
+            "concepts": [{k: c[k] for k in fields} for c in shown] if fields else shown,
             "not_concepts": not_concepts,
         }, indent=2))
         return 0
@@ -326,9 +366,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Skipped {len(not_concepts)} Markdown files that are not concepts: "
               + ", ".join(f"{n['path']} ({n['reason']})" for n in not_concepts))
     if summary["selected"] != summary["concepts"]:
-        print(f"Showing {summary['selected']} concepts that match the filters.")
+        print(f"{summary['selected']} concepts match the filters.")
+    if summary["shown"] != summary["selected"]:
+        print(f"Showing the first {summary['shown']}.")
     print()
-    for c in selected:
+    for c in shown:
         line = f"{c['id']}  [{c['type']}]  {c['trust']}, {c['status']}, {freshness(c)}"
         if c["status"] == "deprecated" and c["superseded_by"]:
             line += f", superseded by {c['replacement_id'] or c['superseded_by']}"

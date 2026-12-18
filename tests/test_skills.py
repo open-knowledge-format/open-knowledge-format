@@ -371,3 +371,29 @@ def test_scan_grep_searches_the_body(tmp_path: Path):
     )
     found = {c["id"] for c in _scan(tmp_path, "--grep", "SHIPPING")["concepts"]}
     assert found == {"policies/shipping", "playbooks/macros"}
+
+
+def test_scan_limit_and_fields_trim_the_json(tmp_path: Path):
+    for name in ("a", "b", "c"):
+        _write(tmp_path, f"policies/{name}.md", f"---\ntype: Policy\ntitle: {name}\n---\nshipping\n")
+    result = _scan(tmp_path, "--grep", "shipping", "--limit", "2", "--fields", "id,title")
+    assert result["concepts"] == [{"id": "policies/a", "title": "a"}, {"id": "policies/b", "title": "b"}]
+    assert result["summary"]["selected"] == 3
+    assert result["summary"]["shown"] == 2
+    assert _scan(tmp_path, "--limit", "0")["concepts"] == []
+
+
+def test_scan_rejects_an_unknown_field(tmp_path: Path):
+    _write(tmp_path, "policies/a.md", "---\ntype: Policy\n---\n")
+    result = _run(SCAN, str(tmp_path), "--json", "--fields", "id,nope")
+    assert result.returncode == 2
+    assert "nope" in result.stderr
+
+
+def test_scan_skips_a_file_that_repeats_a_key(tmp_path: Path):
+    _write(tmp_path, "policies/a.md", "---\ntype: Policy\ntitle: One\ntitle: Two\n---\n")
+    _write(tmp_path, "policies/b.md", "---\ntype: Policy\n---\n")
+    result = _scan(tmp_path)
+    assert [c["id"] for c in result["concepts"]] == ["policies/b"]
+    assert result["not_concepts"][0]["path"] == "policies/a.md"
+    assert "repeats the key 'title'" in result["not_concepts"][0]["reason"]
