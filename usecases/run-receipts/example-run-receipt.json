@@ -1,0 +1,51 @@
+{
+  "receipt_version": "0.1",
+  "receipt_id": "rcpt_5b0e1c9f2a7d4e61",
+  "concept": {
+    "bundle": "acme_retail",
+    "path": "/computations/revenue-ytd.md",
+    "generated_at": "2026-06-30T14:00:00Z",
+    "content_sha256": "453e25fef357f00f9e1aec1d159ad97216b4df888927552b17582c6c3929a370"
+  },
+  "parameters": {
+    "year": 2026
+  },
+  "executor": {
+    "resource": "/skills/run-on-bq.md",
+    "receipt": {
+      "job_id": "bquxjob_1a2b3c4d",
+      "executed_sql": "SELECT SUM( CASE WHEN o.currency = 'USD' THEN o.net_amount ELSE o.net_amount * fx.rate_to_usd END ) AS revenue_usd FROM `acme.sales.orders` AS o LEFT JOIN `acme.finance.fx_daily_rates` AS fx ON fx.currency = o.currency AND fx.rate_date = DATE(o.order_ts) WHERE o.order_status = 'delivered' AND DATE_DIFF(CURRENT_DATE(), DATE(o.order_ts), DAY) >= 30 AND EXTRACT(YEAR FROM o.order_ts) = @year",
+      "result": [
+        4213977.12
+      ]
+    }
+  },
+  "attester": {
+    "resource": "/attesters/sql_equality.py",
+    "verdict": {
+      "ok": true,
+      "reason": null
+    },
+    "ran_at": "2026-12-18T15:02:11Z"
+  },
+  "claim": {
+    "value": 4213977.12,
+    "text": "Recognized revenue for fiscal 2026 is $4,213,977.12."
+  },
+  "actor": "finance-agent/1.4",
+  "on_behalf_of": "human:cfo-office",
+  "attribution_disclosed": true,
+  "authority": {
+    "respected": true,
+    "gated_actions_taken": []
+  },
+  "status": "success",
+  "evidence": [
+    {
+      "label": "BigQuery job",
+      "url": "https://console.cloud.google.com/bigquery?j=bquxjob_1a2b3c4d"
+    }
+  ],
+  "idempotency_key": "revenue-ytd-2026-2026-12-18T15",
+  "emitted_at": "2026-12-18T15:02:12Z"
+}
