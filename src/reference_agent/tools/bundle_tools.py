@@ -40,6 +40,9 @@ _PREFERRED_KEY_ORDER = (
     "usage_window",
 )
 
+# Table types whose # Schema section comes from source metadata.
+_SCHEMA_GUARDED_TYPES = frozenset({"BigQuery Table", "PostgreSQL Table"})
+
 _FIELD_NAME_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_.]*)`")
 
 
@@ -151,15 +154,15 @@ def write_concept_doc(
         }
 
     # Augmentation guard: during the web pass, refuse writes that shrink
-    # an existing BigQuery Table doc's # Schema field set or its `sources`
-    # frontmatter list. The BQ pass populates these from real metadata; the
-    # web pass must augment, not replace.
+    # an existing table doc's # Schema field set or its `sources`
+    # frontmatter list. The source pass populates these from real metadata;
+    # the web pass must augment, not replace.
     if is_web_pass() and path.exists():
         try:
             existing = OKFDocument.parse(path.read_text(encoding="utf-8"))
         except Exception:
             existing = None
-        if existing is not None and existing.frontmatter.get("type") == "BigQuery Table":
+        if existing is not None and existing.frontmatter.get("type") in _SCHEMA_GUARDED_TYPES:
             old_fields = _schema_field_names(existing.body)
             new_fields = _schema_field_names(body or "")
             missing = sorted(old_fields - new_fields)
@@ -170,7 +173,7 @@ def write_concept_doc(
                     "error": (
                         f"Refusing to write: the existing # Schema section "
                         f"lists {len(old_fields)} field(s) populated from "
-                        f"BigQuery metadata, but your new # Schema is "
+                        f"source metadata, but your new # Schema is "
                         f"missing {len(missing)} of them: {shown}"
                         f"{truncated}. Augment by adding to the existing "
                         f"schema, not replacing it. Re-call "
@@ -187,7 +190,7 @@ def write_concept_doc(
                     "error": (
                         f"Refusing to write: the existing `sources` "
                         f"frontmatter had {old_sources} entr(y/ies) "
-                        f"(including the BigQuery resource), but your new "
+                        f"(including the source resource), but your new "
                         f"`sources` has only {new_sources}. Merge your new "
                         f"source into the existing list rather than replacing "
                         f"it. Re-call write_concept_doc with every existing "

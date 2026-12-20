@@ -170,6 +170,11 @@ directory. Seeds for the web pass are explicit; omit them (or pass
 Iterate on a single concept by adding `--concept <type>/<name>` (e.g.
 `--concept tables/events_`); repeatable.
 
+To read a PostgreSQL database instead, install the extra
+(`pip install -e .[postgres]`) and use `--source pg --dsn <connection
+string>`, with `--schema <name>` (repeatable, default `public`). The
+session is read-only. See the [Pagila recipe](samples/pagila/README.md).
+
 ## Samples
 
 Each sample pairs a **recipe** (`samples/<name>/`, with the seed URLs and

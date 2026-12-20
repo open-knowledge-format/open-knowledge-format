@@ -25,7 +25,7 @@ from reference_agent.bundle.paths import parse_concept_id
 from reference_agent.runner import ReferenceRunner
 from reference_agent.sources.bigquery import BigQuerySource
 
-_SOURCES = ("bq",)
+_SOURCES = ("bq", "pg")
 
 
 def _build_source(name: str, args: argparse.Namespace):
@@ -35,6 +35,10 @@ def _build_source(name: str, args: argparse.Namespace):
         return BigQuerySource(
             dataset=args.dataset, billing_project=args.billing_project
         )
+    if name == "pg":
+        from reference_agent.sources.postgres import PostgresSource
+
+        return PostgresSource(dsn=args.dsn or "", schemas=args.schema)
     raise SystemExit(f"Unknown source: {name}")
 
 
@@ -86,6 +90,18 @@ def _parser() -> argparse.ArgumentParser:
         "--billing-project",
         help="Google Cloud project to bill for queries; "
         "defaults to ADC default.",
+    )
+    enrich.add_argument(
+        "--dsn",
+        help="For --source pg: a libpq connection string or URI. "
+        "Defaults to the PG* environment variables.",
+    )
+    enrich.add_argument(
+        "--schema",
+        action="append",
+        default=None,
+        help="For --source pg: a schema to read. Repeatable "
+        "(default: public).",
     )
     enrich.add_argument(
         "--out", required=True, type=Path, help="Bundle root directory."

@@ -23,7 +23,7 @@ concept and finishes by calling `write_concept_doc` exactly once.
 Only `type` is strictly required; the rest are strongly recommended.
 
 - `type` (required): the concept type, exactly as returned in the concept ref
-  (e.g. `BigQuery Table`, `BigQuery Dataset`).
+  (e.g. `BigQuery Table`, `BigQuery Dataset`, `PostgreSQL Table`).
 - `title`: a short human-readable display name.
 - `description`: **one sentence** explaining what this concept is. This is
   used verbatim in auto-generated `index.md` files, so keep it tight and
@@ -84,6 +84,10 @@ step 4). Examples, written from a doc at `tables/<this_table>.md`:
 - Sibling table: `[users](users.md)`
 - Parent dataset from a table: `[dataset](../datasets/<slug>.md)`
 - Reference doc: `[event parameters](../references/event_parameters.md)`
+
+When the raw metadata lists `foreign_keys`, link each one whose
+`ref_concept_id` is set, and name the join columns in `# Common query
+patterns`. These links are what make the bundle a graph of the database.
 
 Rules:
 

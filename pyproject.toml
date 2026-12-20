@@ -31,6 +31,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
+postgres = ["psycopg[binary]>=3.1"]
 
 [project.scripts]
 reference-agent = "reference_agent.cli:main"

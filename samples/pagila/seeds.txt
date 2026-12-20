@@ -1,0 +1,10 @@
+# Seed URLs for the Pagila sample database.
+#
+# Pagila is a port of MySQL's Sakila, so the Sakila docs describe the same
+# tables and columns.
+
+# Pagila project README
+https://github.com/devrimgunduz/pagila
+
+# Sakila sample database: structure, tables and views
+https://dev.mysql.com/doc/sakila/en/sakila-structure.html

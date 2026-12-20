@@ -195,3 +195,16 @@ def test_web_pass_skips_guard_for_non_bigquery_table_types(tmp_path):
         "Different prose.\n\n# Definition\nNo more identifiers.\n",
     )
     assert "error" not in result
+
+
+def test_web_pass_rejects_schema_shrinkage_for_postgres_tables(tmp_path):
+    _set_ctx(tmp_path)
+    fm = _good_frontmatter(
+        type="PostgreSQL Table",
+        resource="postgresql://localhost/pagila/public/users",
+    )
+    write_concept_doc("tables/public/users", fm, _bq_body(["id", "name", "email"]))
+    set_web_state(allowed_hosts=set(), max_pages=1)
+    result = write_concept_doc("tables/public/users", fm, _bq_body(["id"]))
+    assert "error" in result
+    assert "missing 2" in result["error"]
