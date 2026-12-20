@@ -117,6 +117,9 @@ sample bundles or artifacts sit next to it.
   [Apache Ossie (incubating)](https://github.com/apache/ossie) semantic
   model, so an agent asks for a metric and dimensions instead of writing a
   query.
+- [`usecases/question-sql-pairs/`](usecases/question-sql-pairs/) — keeping
+  the questions people ask of a database, each with the SQL that answers it,
+  as concepts linked to the tables and business rules they use.
 
 **Propose a use case.** If you pair OKF with a standard, open a pull
 request that adds a folder under `usecases/` with a `.md` file in it. A
