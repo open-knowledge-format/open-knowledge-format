@@ -117,6 +117,9 @@ sample bundles or artifacts sit next to it.
   [Apache Ossie (incubating)](https://github.com/apache/ossie) semantic
   model, so an agent asks for a metric and dimensions instead of writing a
   query.
+- [`usecases/operating-model/`](usecases/operating-model/) - modelling an
+  operating model as an OKF bundle: processes, their SIPOC elements, roles,
+  systems, and controls, with named ownership and sign-off.
 
 **Propose a use case.** If you pair OKF with a standard, open a pull
 request that adds a folder under `usecases/` with a `.md` file in it. A
