@@ -36,6 +36,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import urllib.parse
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -56,7 +57,11 @@ SPDX_RE = re.compile(r"^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$")
 LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 FOOTNOTE_RE = re.compile(r"\[\^([^\]\s]+)\]")
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
-HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+INLINE_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+HTML_ANCHOR_RE = re.compile(r'<a\b[^>]*\b(?:id|name)=["\']([^"\']+)["\']', re.IGNORECASE)
+HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
+SETEXT_RE = re.compile(r"^ {0,3}(=+|-+)\s*$")
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 BOM = "\ufeff"
 KNOWN_KEYS = frozenset({
@@ -182,6 +187,71 @@ def prose_lines(body: str):
         yield offset, INLINE_CODE_RE.sub("", line)
 
 
+def heading_slug(text: str) -> str:
+    """Build a GitHub-Flavored Markdown heading anchor slug."""
+    plain = INLINE_LINK_RE.sub(r"\1", text)
+    plain = HTML_TAG_RE.sub("", plain)
+    plain = plain.replace("`", "")
+    plain = re.sub(r"\\([^\w\s])", r"\1", plain)
+    plain = re.sub(r"(?<!\w)[*_~]+|[*_~]+(?!\w)", "", plain)
+    plain = plain.strip().lower()
+    chars = [
+        ch for ch in plain
+        if ch in (" ", "-", "_") or unicodedata.category(ch)[0] in ("L", "N", "M")
+    ]
+    return "".join(chars).replace(" ", "-")
+
+
+def heading_anchors(body: str) -> set[str]:
+    """Return the GFM heading anchor slugs (and explicit HTML anchors) in body."""
+    anchors: set[str] = set()
+    counts: dict[str, int] = {}
+
+    def record(slug: str) -> None:
+        if not slug:
+            return
+        if slug not in anchors:
+            anchors.add(slug)
+            counts[slug] = 1
+            return
+        suffix = counts.get(slug, 1)
+        while f"{slug}-{suffix}" in anchors:
+            suffix += 1
+        anchors.add(f"{slug}-{suffix}")
+        counts[slug] = suffix + 1
+
+    fence = None
+    prev_text: str | None = None
+    for line in body.splitlines():
+        stripped = line.lstrip()
+        if fence is None and stripped.startswith(("```", "~~~")):
+            fence = stripped[:3]
+            prev_text = None
+            continue
+        if fence is not None:
+            if stripped.startswith(fence):
+                fence = None
+            continue
+        if line.startswith(("    ", "\t")):
+            prev_text = None
+            continue
+        for match in HTML_ANCHOR_RE.finditer(line):
+            anchor_id = match.group(1).strip().lower()
+            if anchor_id:
+                anchors.add(anchor_id)
+        atx = HEADING_RE.match(line)
+        if atx:
+            record(heading_slug(atx.group(2)))
+            prev_text = None
+            continue
+        if prev_text is not None and SETEXT_RE.match(line):
+            record(heading_slug(prev_text))
+            prev_text = None
+            continue
+        prev_text = stripped if stripped else None
+    return anchors
+
+
 def computation_fences(body: str) -> int:
     """Count fenced code blocks in the Computation section (section 10.3).
 
@@ -225,6 +295,7 @@ class Checker:
         self.now = now
         self.findings: list[Finding] = []
         self.files_checked = 0
+        self._anchors: dict[Path, set[str]] = {}
         self.okf_version = self.read_okf_version()
         declared = version_tuple(self.okf_version) if self.okf_version is not None else None
         # Section 6.2: a bundle that declares 0.2 or earlier, or no version,
@@ -494,6 +565,19 @@ class Checker:
 
     # ---- body (sections 5.1 and 6.1) ----------------------------------------
 
+    def anchors_for(self, target: Path, body: str | None = None) -> set[str] | None:
+        if target in self._anchors:
+            return self._anchors[target]
+        if body is None:
+            try:
+                text = target.read_text(encoding="utf-8").lstrip(BOM)
+            except (OSError, UnicodeDecodeError):
+                return None
+            _, _, body, _ = split_frontmatter(text)
+        anchors = heading_anchors(body)
+        self._anchors[target] = anchors
+        return anchors
+
     def check_body(self, path: Path, body: str, body_line: int, source_ids: set[str]) -> None:
         reported: set[str] = set()
         for offset, line in prose_lines(body):
@@ -504,9 +588,27 @@ class Checker:
                     self.warn(path, number, "W108", f"footnote [^{label}] has no sources entry with that id (section 5.1)")
             for target in LINK_RE.findall(line):
                 if target.startswith("#"):
+                    fragment = urllib.parse.unquote(target[1:])
+                    anchors = self.anchors_for(path, body)
+                    if fragment and not fragment.startswith(":~:") and anchors is not None and fragment.lower() not in anchors:
+                        self.warn(path, number, "W127", f"anchor '#{fragment}' does not match a heading in this file (section 6.1)")
                     continue
-                if self.resolve_path(path, target, field=False)[0] == "missing":
+                kind, resolved = self.resolve_path(path, target, field=False)
+                if kind == "missing":
                     self.warn(path, number, "W115", f"link target {target!r} is not in the bundle (section 6.1)")
+                elif (
+                    kind in ("found", "fallback")
+                    and "#" in target
+                    and resolved is not None
+                    and resolved.is_file()
+                    and resolved.suffix.lower() == ".md"
+                ):
+                    fragment = urllib.parse.unquote(target.split("#", 1)[1])
+                    if fragment and not fragment.startswith(":~:"):
+                        anchors = self.anchors_for(resolved)
+                        if anchors is not None and fragment.lower() not in anchors:
+                            rel_target = resolved.relative_to(self.bundle).as_posix()
+                            self.warn(path, number, "W127", f"anchor '#{fragment}' does not match a heading in {rel_target} (section 6.1)")
 
     # ---- value checks -------------------------------------------------------
 

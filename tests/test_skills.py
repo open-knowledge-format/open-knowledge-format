@@ -280,6 +280,45 @@ def test_validate_reports_staleness_and_old_verification_as_info(tmp_path: Path)
     assert {"I201", "I204"} <= _codes(result)
 
 
+def test_validate_checks_markdown_heading_anchors(tmp_path: Path):
+    _write(tmp_path, "index.md", '---\nokf_version: "0.3"\n---\n\n# Bundle\n')
+    _write(
+        tmp_path,
+        "target.md",
+        "---\ntype: Reference\ntitle: Target\n---\n\n"
+        "# Overview & Scope\n\n"
+        "## `foo_bar` Details\n\n"
+        "## Notes\n\n"
+        "## Notes\n\n"
+        "## 中文标题\n\n"
+        "```md\n# Not A Heading\n```\n",
+    )
+    _write(
+        tmp_path,
+        "caller.md",
+        "---\ntype: Metric\ntitle: Caller\n---\n\n"
+        "# Definition\n\n"
+        "Valid same-file [self](#definition), "
+        "cross-file [overview](target.md#overview--scope), "
+        "[code](target.md#foo_bar-details), "
+        "[dup](target.md#notes-1), "
+        "[cjk](target.md#%E4%B8%AD%E6%96%87%E6%A0%87%E9%A2%98), "
+        "[ext](https://example.com/doc#anything), and "
+        "[text-frag](target.md#:~:text=foo).\n\n"
+        "Broken [same](#missing-section), "
+        "[cross](target.md#renamed-heading), and "
+        "[fenced](target.md#not-a-heading).\n",
+    )
+    result = _run(VALIDATE, str(tmp_path), "--json")
+    assert result.returncode == 0
+    findings = json.loads(result.stdout)["findings"]
+    w127 = [f["message"] for f in findings if f["code"] == "W127"]
+    assert len(w127) == 3
+    assert any("#missing-section" in m for m in w127)
+    assert any("#renamed-heading" in m and "target.md" in m for m in w127)
+    assert any("#not-a-heading" in m and "target.md" in m for m in w127)
+
+
 def test_validate_rejects_a_missing_bundle(tmp_path: Path):
     assert _run(VALIDATE, str(tmp_path / "absent")).returncode == 2
 
