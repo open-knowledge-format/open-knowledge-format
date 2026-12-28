@@ -13,6 +13,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["pyyaml>=6.0"]
+# ///
+
 """Check an OKF v0.3 bundle for conformance and field shape.
 
 Errors are conformance failures under SPEC.md section 11.1. Warnings are
@@ -45,7 +50,11 @@ from typing import Any
 try:
     import yaml
 except ImportError:
-    print("validate.py needs PyYAML. Install it with: pip install pyyaml", file=sys.stderr)
+    print(
+        "validate.py needs PyYAML. Run it with `uv run scripts/validate.py ...`, "
+        "or install PyYAML in a virtual environment (`python3 -m venv .venv && .venv/bin/pip install pyyaml`).",
+        file=sys.stderr,
+    )
     sys.exit(2)
 
 STATUSES = ("draft", "stable", "deprecated")

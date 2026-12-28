@@ -362,6 +362,27 @@ def test_scan_filters_by_type_and_status():
     assert [c["id"] for c in deprecated] == ["metrics/gross-margin-legacy"]
 
 
+@pytest.mark.parametrize("script", [VALIDATE, SCAN], ids=lambda p: p.name)
+def test_skill_scripts_declare_pep723_pyyaml_and_handle_missing_yaml(script: Path):
+    text = script.read_text(encoding="utf-8")
+    match = re.search(r"(?m)^# /// script\n((?:#(?: .*)?\n)+)# ///$", text)
+    assert match is not None, f"{script.name} is missing a PEP 723 script block"
+    body = "\n".join(line[2:] if line.startswith("# ") else line[1:] for line in match.group(1).splitlines())
+    assert 'requires-python = ">=3.9"' in body
+    assert "pyyaml" in body.lower()
+
+    # Simulate an environment without PyYAML by hiding the yaml module.
+    probe = (
+        "import runpy, sys\n"
+        "sys.modules['yaml'] = None\n"
+        f"runpy.run_path({str(script)!r}, run_name='__main__')\n"
+    )
+    result = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=False)
+    assert result.returncode == 2
+    assert "uv run" in result.stderr
+    assert "venv" in result.stderr
+
+
 def test_scan_grep_searches_the_body(tmp_path: Path):
     _write(tmp_path, "policies/shipping.md", "---\ntype: Policy\ntitle: Shipping policy\n---\nFree over $50.\n")
     _write(

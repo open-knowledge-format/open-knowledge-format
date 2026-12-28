@@ -13,6 +13,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["pyyaml>=6.0"]
+# ///
+
 """List the concepts in an OKF v0.3 bundle with their trust and freshness.
 
 The script reads only frontmatter, so an agent can find the concepts that
@@ -44,7 +49,11 @@ from typing import Any
 try:
     import yaml
 except ImportError:
-    print("scan.py needs PyYAML. Install it with: pip install pyyaml", file=sys.stderr)
+    print(
+        "scan.py needs PyYAML. Run it with `uv run scripts/scan.py ...`, "
+        "or install PyYAML in a virtual environment (`python3 -m venv .venv && .venv/bin/pip install pyyaml`).",
+        file=sys.stderr,
+    )
     sys.exit(2)
 
 DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$")
