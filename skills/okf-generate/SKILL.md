@@ -105,7 +105,7 @@ Do this step only when you have a sanctioned computation (rule 5).
 4. Read the info findings, such as stale concepts and verifications older than the content.
 5. If you cannot run the script, check the conformance rules of section 11.1 by hand.
 
-The validator needs Python 3.9 or later and PyYAML (`pip install pyyaml`). Use `--json` for structured output and `--strict` to fail on warnings.
+The validator needs Python 3.9 or later and PyYAML. On externally managed Python installations (PEP 668, such as Homebrew), run `uv run scripts/validate.py <bundle-root>` (PEP 723 metadata is embedded) or install PyYAML inside a virtual environment. Use `--json` for structured output and `--strict` to fail on warnings.
 
 ### 9. Report
 
