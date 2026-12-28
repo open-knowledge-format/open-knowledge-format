@@ -362,6 +362,50 @@ def test_scan_filters_by_type_and_status():
     assert [c["id"] for c in deprecated] == ["metrics/gross-margin-legacy"]
 
 
+def test_validate_and_scan_use_csafeloader_and_cache_path_lookups(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import importlib.util
+    from datetime import datetime, timezone
+
+    def load_module(name: str, path: Path):
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        return module
+
+    val_mod = load_module("_test_validate_perf", VALIDATE)
+    scan_mod = load_module("_test_scan_perf", SCAN)
+    expected_base = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    assert issubclass(val_mod._Loader, expected_base)
+    assert issubclass(scan_mod._Loader, expected_base)
+
+    # Confirm unquoted timestamps stay strings and duplicate keys are still rejected.
+    state, meta, _, _ = val_mod.split_frontmatter("---\ntype: Policy\nstale_after: 2099-12-31\n---\n")
+    assert state == "ok" and isinstance(meta["stale_after"], str)
+    dup_state, _, _, _ = val_mod.split_frontmatter("---\ntype: Metric\ntitle: A\ntitle: B\n---\n")
+    assert dup_state.startswith("duplicate:")
+
+    # Confirm resolve_path caches Path.exists() per Checker instance.
+    _write(tmp_path, "index.md", '---\nokf_version: "0.3"\n---\n\n# B\n')
+    _write(tmp_path, "target.md", "---\ntype: Reference\n---\n")
+    _write(tmp_path, "a.md", "---\ntype: Metric\n---\n")
+
+    calls = 0
+    real_exists = Path.exists
+
+    def counting_exists(self_path: Path) -> bool:
+        nonlocal calls
+        calls += 1
+        return real_exists(self_path)
+
+    checker = val_mod.Checker(tmp_path.resolve(), datetime.now(timezone.utc))
+    monkeypatch.setattr(Path, "exists", counting_exists)
+    for _ in range(5):
+        assert checker.resolve_path(tmp_path.resolve() / "a.md", "target.md", field=False)[0] == "found"
+    assert calls == 1
+
+
 def test_scan_grep_searches_the_body(tmp_path: Path):
     _write(tmp_path, "policies/shipping.md", "---\ntype: Policy\ntitle: Shipping policy\n---\nFree over $50.\n")
     _write(

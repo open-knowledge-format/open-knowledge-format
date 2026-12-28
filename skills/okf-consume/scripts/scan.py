@@ -54,13 +54,17 @@ CURRENT_STATUSES = ("stable", "draft")
 BOM = "\ufeff"
 
 
-class _Loader(yaml.SafeLoader):
-    """SafeLoader that keeps timestamps as the text the author wrote."""
+_BaseLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+class _Loader(_BaseLoader):
+    """SafeLoader (C-accelerated when available) that keeps timestamps as the text
+    the author wrote."""
 
 
 _Loader.yaml_implicit_resolvers = {
     ch: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:timestamp"]
-    for ch, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    for ch, resolvers in _BaseLoader.yaml_implicit_resolvers.items()
 }
 
 
@@ -131,6 +135,14 @@ class Bundle:
             declared = None
         # Section 12.1: older bundles may resolve bare path fields from the root.
         self.root_fallback = declared is None or declared <= (0, 2)
+        self._is_file_cache: dict[Path, bool] = {}
+
+    def _is_file(self, path: Path) -> bool:
+        cached = self._is_file_cache.get(path)
+        if cached is None:
+            cached = path.is_file()
+            self._is_file_cache[path] = cached
+        return cached
 
     def inside(self, path: Path) -> bool:
         try:
@@ -149,7 +161,7 @@ class Bundle:
         if self.root_fallback and not clean.startswith("/"):
             candidates.append(Path(os.path.normpath(self.root / clean)))
         for candidate in candidates:
-            if self.inside(candidate) and candidate.is_file() and candidate.suffix == ".md":
+            if self.inside(candidate) and self._is_file(candidate) and candidate.suffix == ".md":
                 return candidate.relative_to(self.root).with_suffix("").as_posix()
         return None
 

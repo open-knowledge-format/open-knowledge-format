@@ -73,8 +73,12 @@ class DuplicateKeyError(Exception):
         self.line = line
 
 
-class _Loader(yaml.SafeLoader):
-    """SafeLoader that keeps timestamps as text and refuses duplicate keys.
+_BaseLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+class _Loader(_BaseLoader):
+    """SafeLoader (C-accelerated when available) that keeps timestamps as text
+    and refuses duplicate keys.
 
     PyYAML follows YAML 1.1 and turns 2026-06-30T14:00:00Z into a datetime,
     which hides the form that the author wrote. Section 4 also forbids
@@ -93,7 +97,7 @@ class _Loader(yaml.SafeLoader):
 
 _Loader.yaml_implicit_resolvers = {
     ch: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:timestamp"]
-    for ch, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+    for ch, resolvers in _BaseLoader.yaml_implicit_resolvers.items()
 }
 
 
@@ -225,6 +229,7 @@ class Checker:
         self.now = now
         self.findings: list[Finding] = []
         self.files_checked = 0
+        self._exists_cache: dict[Path, bool] = {}
         self.okf_version = self.read_okf_version()
         declared = version_tuple(self.okf_version) if self.okf_version is not None else None
         # Section 6.2: a bundle that declares 0.2 or earlier, or no version,
@@ -529,6 +534,13 @@ class Checker:
         elif kind == "fallback":
             self.warn(path, 1, "W119", f"{field} {value!r} resolves only from the bundle root, through the v0.2 fallback; write it as /{value} (section 6.2)")
 
+    def _path_exists(self, path: Path) -> bool:
+        cached = self._exists_cache.get(path)
+        if cached is None:
+            cached = path.exists()
+            self._exists_cache[path] = cached
+        return cached
+
     def resolve_path(self, source: Path, target: str, field: bool) -> tuple[str, Path | None]:
         """Resolve a link target or path field with the section 6 rules.
 
@@ -545,11 +557,11 @@ class Checker:
         candidate = Path(os.path.normpath(base / clean.lstrip("/")))
         if not self.inside(candidate):
             return "external", None
-        if candidate.exists():
+        if self._path_exists(candidate):
             return "found", candidate
         if field and self.root_fallback and not clean.startswith("/"):
             alternative = Path(os.path.normpath(self.bundle / clean))
-            if self.inside(alternative) and alternative.exists():
+            if self.inside(alternative) and self._path_exists(alternative):
                 return "fallback", alternative
         return "missing", None
 
