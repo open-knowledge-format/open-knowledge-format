@@ -56,6 +56,7 @@ SPDX_RE = re.compile(r"^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$")
 LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 FOOTNOTE_RE = re.compile(r"\[\^([^\]\s]+)\]")
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
+FENCE_RE = re.compile(r"(`{3,}|~{3,})(.*)$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 BOM = "\ufeff"
@@ -165,17 +166,35 @@ def starts_with_frontmatter(text: str) -> bool:
     return bool(lines) and lines[0].rstrip("\r") == "---"
 
 
+def _fence_marker(line: str) -> tuple[str, str] | None:
+    """Return (fence run, trailing text) for a CommonMark opening fence line."""
+    # Keep the existing lstrip-based indentation handling; container-aware
+    # CommonMark indentation is a separate limitation.
+    match = FENCE_RE.match(line.lstrip())
+    if match is None:
+        return None
+    run, rest = match.groups()
+    if run[0] == "`" and "`" in rest:
+        return None
+    return run, rest
+
+
+def _closes_fence(marker: tuple[str, str], fence: str) -> bool:
+    run, rest = marker
+    return run[0] == fence[0] and len(run) >= len(fence) and rest.strip(" \t") == ""
+
+
 def prose_lines(body: str):
     """Yield (offset, line) for body lines outside fenced and indented code."""
     fence = None
     for offset, line in enumerate(body.splitlines()):
-        stripped = line.lstrip()
-        if fence is None and stripped.startswith(("```", "~~~")):
-            fence = stripped[:3]
-            continue
+        marker = _fence_marker(line)
         if fence is not None:
-            if stripped.startswith(fence):
+            if marker is not None and _closes_fence(marker, fence):
                 fence = None
+            continue
+        if marker is not None:
+            fence = marker[0]
             continue
         if line.startswith(("    ", "\t")):
             continue
@@ -192,13 +211,13 @@ def computation_fences(body: str) -> int:
     count = 0
     fence = None
     for line in body.splitlines():
-        stripped = line.lstrip()
+        marker = _fence_marker(line)
         if fence is not None:
-            if stripped.startswith(fence):
+            if marker is not None and _closes_fence(marker, fence):
                 fence = None
             continue
-        if stripped.startswith(("```", "~~~")):
-            fence = stripped[:3]
+        if marker is not None:
+            fence = marker[0]
             if level is not None:
                 count += 1
             continue
